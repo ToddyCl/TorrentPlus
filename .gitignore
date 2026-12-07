@@ -1,0 +1,16 @@
+/target
+/dist
+/release
+/TorrentPlus.exe
+/TorrentPlusApp.exe
+/TorrentPlusApp.exe.bak
+/Torrent+.lnk
+/TorrentPlus.lnk
+/bin/
+/LEEME-NORTON.txt
+/*.zip
+/Torrent+PLUS-Descargas/
+/.impeccable/
+/licencias/
+*.log
+.env*

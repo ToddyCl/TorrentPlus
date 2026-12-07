@@ -1,0 +1,26 @@
+Torrent+ 1.1.0 — Windows 10/11 de 64 bits
+==========================================
+
+1. Extraé este ZIP completo en una carpeta.
+   No ejecutes el .exe desde dentro del ZIP.
+
+2. Abrí "Torrent+.exe".
+
+3. Si Windows muestra "Windows protegió tu PC":
+   - Clic en "Más información".
+   - Clic en "Ejecutar de todas formas".
+   Es porque el ejecutable no está firmado digitalmente, no porque tenga un virus.
+
+4. Pegá un enlace magnet o arrastrá un archivo .torrent a la ventana.
+
+5. Las descargas van a la carpeta "Torrent+PLUS-Descargas".
+   Podés cambiarla con el botón "Cambiar ruta".
+
+Verificar que el archivo es el oficial (opcional):
+
+   Get-FileHash .\Torrent+.exe -Algorithm SHA256
+
+El hash debe coincidir con SHA256SUMS.txt.
+
+Más información: README.md
+Antivirus/SmartScreen: docs\NORTON-FALSO-POSITIVO.md
