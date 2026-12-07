@@ -68,7 +68,10 @@ impl AppSettings {
         let Ok(text) = fs::read_to_string(path) else {
             return defaults;
         };
-        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        // Notepad y PowerShell guardan UTF-8 con BOM: sin esto el JSON "válido"
+        // se descarta y el usuario pierde todos sus ajustes.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(text) else {
             // Guardar el original roto: el próximo save lo reemplazaría por defaults.
             let _ = fs::rename(path, path.with_extension("json.bad"));
             return defaults;
@@ -192,6 +195,26 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn tolerates_utf8_bom_in_settings() {
+        let root = TempDir::new().expect("temp");
+        let path = root.path().join("settings.json");
+        let chosen = root.path().join("Descargas");
+        fs::create_dir_all(&chosen).expect("dir");
+        let body = serde_json::json!({
+            "downloadDir": chosen.to_string_lossy(),
+            "maxConcurrentDownloads": 7
+        })
+        .to_string();
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend_from_slice(body.as_bytes());
+        fs::write(&path, bytes).expect("write bom settings");
+
+        let loaded = AppSettings::load(&path, None, None);
+        assert_eq!(loaded.download_dir, chosen.to_string_lossy());
+        assert_eq!(loaded.max_concurrent_downloads, 7);
+    }
 
     #[test]
     fn defaults_are_dark_and_classic() {

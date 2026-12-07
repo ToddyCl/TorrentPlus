@@ -14,7 +14,7 @@
 
 1. Entrá a la sección **Releases** de este repositorio (barra lateral derecha).
 2. Descargá el archivo:
-   **`TorrentPlus-1.2.2-win64.zip`**
+   **`TorrentPlus-1.2.3-win64.zip`**
 3. Guardá el ZIP en una carpeta cualquiera.
 4. Clic derecho → **Extraer todo**. No ejecutes el `.exe` desde dentro del ZIP.
 5. Abrí la carpeta extraída y hacé doble clic en:
