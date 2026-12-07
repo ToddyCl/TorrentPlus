@@ -375,6 +375,7 @@ impl TorrentApp {
             self.theme,
             &self.engine,
             &mut self.state,
+            &self.allow_exit,
         );
 
         // Smooth animation refresh while speedtest gauge runs, 250ms idle polling otherwise

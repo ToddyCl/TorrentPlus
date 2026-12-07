@@ -13,8 +13,18 @@ use crate::engine::EngineError;
 /// OpenCode solo debe asignar aquí el repositorio (o pasar `TORRENT_PLUS_GITHUB_REPO` al compilar).
 pub const GITHUB_REPO: &str = match option_env!("TORRENT_PLUS_GITHUB_REPO") {
     Some(value) => value,
-    None => "",
+    None => "ToddyCl/TorrentPlus",
 };
+
+/// Archivo de la actualización que se instala sin descomprimir nada.
+pub fn is_exe_asset(url: &str) -> bool {
+    url.split('?')
+        .next()
+        .unwrap_or(url)
+        .trim_end_matches('/')
+        .to_ascii_lowercase()
+        .ends_with(".exe")
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -92,17 +102,22 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-fn select_github_asset<'a>(release: &'a GitHubRelease) -> (String, String) {
-    let best_asset = release
+fn select_github_asset(release: &GitHubRelease) -> Option<&GitHubAsset> {
+    release
         .assets
         .iter()
         .filter(|a| a.browser_download_url.starts_with("https://"))
+        .filter(|a| {
+            let lower = a.name.to_ascii_lowercase();
+            lower.ends_with(".exe") || lower.ends_with(".zip")
+        })
         .max_by_key(|a| {
             let lower = a.name.to_ascii_lowercase();
             let mut score = 0i32;
-            if lower.ends_with(".zip") {
-                score += 20;
-            } else if lower.ends_with(".exe") {
+            // El .exe suelto se instala sin descomprimir: es el formato preferido.
+            if lower.ends_with(".exe") {
+                score += 30;
+            } else if lower.ends_with(".zip") {
                 score += 10;
             }
             if lower.contains("portable") {
@@ -112,23 +127,10 @@ fn select_github_asset<'a>(release: &'a GitHubRelease) -> (String, String) {
                 score += 4;
             }
             if lower.contains("norton") {
-                score -= 5;
+                score -= 40;
             }
             score
-        });
-
-    if let Some(asset) = best_asset {
-        let sha = asset
-            .digest
-            .as_deref()
-            .unwrap_or("")
-            .trim()
-            .trim_start_matches("sha256:")
-            .to_string();
-        return (asset.browser_download_url.clone(), sha);
-    }
-
-    (release.html_url.clone(), String::new())
+        })
 }
 
 pub fn parse_github_release(
@@ -143,7 +145,19 @@ pub fn parse_github_release(
     if !is_newer_version(current_version, &release.tag_name) {
         return Ok(None);
     }
-    let (url, sha256) = select_github_asset(&release);
+    let (url, sha256) = match select_github_asset(&release) {
+        Some(asset) => {
+            let sha = asset
+                .digest
+                .as_deref()
+                .unwrap_or("")
+                .trim()
+                .trim_start_matches("sha256:")
+                .to_string();
+            (asset.browser_download_url.clone(), sha)
+        }
+        None => (release.html_url.clone(), String::new()),
+    };
     if !url.starts_with("https://") {
         return Err(EngineError::InvalidInput(
             "La URL de actualización debe usar HTTPS.".to_string(),
@@ -264,4 +278,62 @@ pub fn download_and_verify(
     ));
     std::fs::write(&output, bytes)?;
     Ok(output)
+}
+
+/// Reemplaza el `.exe` en ejecución. Windows permite renombrar un ejecutable
+/// abierto, así que se renombra el actual y se copia el nuevo encima; si la
+/// copia falla, se restaura el original.
+pub fn swap_binary(current: &Path, downloaded: &Path) -> Result<(), EngineError> {
+    let backup = current.with_extension("old.exe");
+    let _ = std::fs::remove_file(&backup);
+    std::fs::rename(current, &backup)?;
+    if let Err(error) = std::fs::copy(downloaded, current) {
+        let _ = std::fs::rename(&backup, current);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+/// Instala la actualización y arranca la versión nueva; quien llama debe cerrar
+/// la app después.
+pub fn install_update(downloaded: &Path) -> Result<PathBuf, EngineError> {
+    if !downloaded
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+    {
+        return Err(EngineError::InvalidInput(
+            "La actualización descargada no es un ejecutable .exe.".to_string(),
+        ));
+    }
+    let exe = std::env::current_exe()?;
+    swap_binary(&exe, downloaded)?;
+    launch_after_update(&exe)?;
+    Ok(exe)
+}
+
+/// El proceso viejo todavía tiene tomado el lock de instancia única: el nuevo
+/// recibe `--after-update` y `main` espera a que se libere.
+#[cfg(windows)]
+fn launch_after_update(exe: &Path) -> Result<(), EngineError> {
+    use std::os::windows::process::CommandExt;
+    // DETACHED_PROCESS: sin consola ni conhost, igual que aria2c.
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    std::process::Command::new(exe)
+        .arg("--after-update")
+        .creation_flags(DETACHED_PROCESS)
+        .spawn()?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn launch_after_update(_exe: &Path) -> Result<(), EngineError> {
+    Ok(())
+}
+
+/// Borra el `.old.exe` que dejó la última actualización.
+pub fn cleanup_old_binary() {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::fs::remove_file(exe.with_extension("old.exe"));
+    }
 }

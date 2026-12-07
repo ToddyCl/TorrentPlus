@@ -17,9 +17,30 @@ fn main() -> eframe::Result {
         return Ok(());
     }
 
-    let instance = single_instance::SingleInstance::new("TorrentPlus-7A4D-2C91").ok();
+    torrent_plus::updater::cleanup_old_binary();
+
+    // Tras actualizar, el proceso viejo tarda unos ms en soltar el lock de
+    // instancia única; el nuevo reintenta hasta que pueda.
+    let after_update = std::env::args().any(|arg| arg == "--after-update");
+    let attempts = if after_update { 100 } else { 1 };
+    let mut instance = None;
+    for attempt in 0..attempts {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let Ok(candidate) = single_instance::SingleInstance::new("TorrentPlus-7A4D-2C91") else {
+            break;
+        };
+        let single = candidate.is_single();
+        instance = Some(candidate);
+        if single {
+            break;
+        }
+    }
     if instance.as_ref().is_some_and(|value| !value.is_single()) {
-        torrent_plus::ui::tray::signal_existing_instance(&paths::app_data_dir());
+        if !after_update {
+            torrent_plus::ui::tray::signal_existing_instance(&paths::app_data_dir());
+        }
         return Ok(());
     }
     torrent_plus::ui::run()

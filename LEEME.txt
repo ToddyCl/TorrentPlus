@@ -1,4 +1,4 @@
-Torrent+ 1.1.0 — Windows 10/11 de 64 bits
+Torrent+ 1.2.0 — Windows 10/11 de 64 bits
 ==========================================
 
 1. Extraé este ZIP completo en una carpeta.
@@ -15,6 +15,12 @@ Torrent+ 1.1.0 — Windows 10/11 de 64 bits
 
 5. Las descargas van a la carpeta "Torrent+PLUS-Descargas".
    Podés cambiarla con el botón "Cambiar ruta".
+
+ACTUALIZACIONES
+---------------
+La app revisa GitHub al abrir. Si hay versión nueva aparece un botón
+azul arriba a la derecha: descarga, verifica el SHA-256 y se reinicia
+sola con la versión nueva. No hay que volver a bajar el ZIP.
 
 Verificar que el archivo es el oficial (opcional):
 

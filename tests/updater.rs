@@ -111,10 +111,56 @@ fn github_release_detects_newer_version_and_picks_zip_asset() {
     assert_eq!(manifest.version, "v1.2.0");
     assert_eq!(
         manifest.url,
-        "https://github.com/example/TorrentPlus/releases/download/v1.2.0/Torrent+-portable.zip"
+        "https://github.com/example/TorrentPlus/releases/download/v1.2.0/Torrent+.exe"
     );
-    assert_eq!(manifest.sha256, "abcdef123456");
+    assert!(manifest.sha256.is_empty());
     assert_eq!(manifest.notes, "Mejoras de velocidad");
+}
+
+#[test]
+fn github_release_falls_back_to_zip_when_no_exe_asset() {
+    let payload = r#"{
+        "tag_name": "v1.2.0",
+        "name": "Torrent+ 1.2.0",
+        "html_url": "https://github.com/example/TorrentPlus/releases/tag/v1.2.0",
+        "draft": false,
+        "assets": [
+            {
+                "name": "TorrentPlus-1.2.0-win64.zip",
+                "browser_download_url": "https://github.com/example/TorrentPlus/releases/download/v1.2.0/TorrentPlus-1.2.0-win64.zip",
+                "digest": "sha256:abcdef123456"
+            },
+            {
+                "name": "TorrentPlus-Norton-FalsoPositivo.zip",
+                "browser_download_url": "https://github.com/example/TorrentPlus/releases/download/v1.2.0/TorrentPlus-Norton-FalsoPositivo.zip"
+            }
+        ]
+    }"#;
+    let manifest = parse_github_release(payload, "1.1.0")
+        .expect("parse")
+        .expect("newer release");
+    assert!(manifest.url.ends_with("TorrentPlus-1.2.0-win64.zip"));
+    assert_eq!(manifest.sha256, "abcdef123456");
+}
+
+#[test]
+fn swap_binary_replaces_exe_and_restores_on_failure() {
+    let dir = TempDir::new().expect("temp");
+    let current = dir.path().join("app.exe");
+    let downloaded = dir.path().join("new.exe");
+    std::fs::write(&current, b"viejo").expect("write current");
+    std::fs::write(&downloaded, b"nuevo").expect("write new");
+    torrent_plus::updater::swap_binary(&current, &downloaded).expect("swap");
+    assert_eq!(std::fs::read(&current).expect("read"), b"nuevo");
+    assert_eq!(
+        std::fs::read(current.with_extension("old.exe")).expect("backup"),
+        b"viejo"
+    );
+
+    // Si la descarga desapareció, no se pierde el ejecutable original.
+    std::fs::remove_file(&downloaded).expect("remove new");
+    assert!(torrent_plus::updater::swap_binary(&current, &downloaded).is_err());
+    assert_eq!(std::fs::read(&current).expect("read"), b"nuevo");
 }
 
 #[test]

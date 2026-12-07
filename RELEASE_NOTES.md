@@ -1,14 +1,21 @@
-# Torrent+ 1.1.0
+# Torrent+ 1.2.0
 
-Primera versión pública del cliente BitTorrent nativo para Windows.
+Actualización automática desde GitHub y primera versión con el actualizador integrado.
 
 ## Descargar
 
-Archivo: `TorrentPlus-1.1.0-win64.zip`
+Archivo: `TorrentPlus-1.2.0-win64.zip`
 
 1. Extraé el ZIP en una carpeta.
 2. Ejecutá `Torrent+.exe`.
 3. Si SmartScreen avisa, usá **Más información → Ejecutar de todas formas** solo si lo bajaste de este repositorio oficial.
+
+## Novedades de 1.2.0
+
+- **Boton de actualizar funcional**: la app consulta las Releases de GitHub al abrir. Si hay una versión nueva muestra el botón arriba a la derecha; al pulsarlo descarga el `.exe`, verifica el SHA-256 publicado por GitHub, reemplaza el ejecutable y se reinicia sola.
+- Si ya estás en la última versión, lo dice en la ventana de actualización.
+- El ejecutable se reemplaza con respaldo: si la copia falla, se restaura el anterior.
+- El modo desarrollador sigue fuera del repositorio y del binario.
 
 ## Incluye
 

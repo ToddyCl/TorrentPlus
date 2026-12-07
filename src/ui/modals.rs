@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
 
@@ -11,7 +12,7 @@ use image::imageops::FilterType;
 use crate::engine::{EngineCommand, EngineHandle};
 use crate::license::detect_license;
 use crate::paths;
-use crate::updater::{check_for_update, download_and_verify};
+use crate::updater::{check_for_update, download_and_verify, install_update, is_exe_asset};
 
 use super::constants::HIGH_SPEED_TEST_TORRENTS;
 use super::icons::IconKind;
@@ -32,6 +33,11 @@ pub fn poll_background_modals(state: &mut UiState) {
                 if state.update_manifest.is_none() {
                     state.update_manifest = Some(manifest);
                 }
+            } else if state.update_status.is_empty() {
+                state.update_status = format!(
+                    "Tenés la última versión ({}).",
+                    crate::updater::current_app_version()
+                );
             }
             state.auto_update_rx = None;
         }
@@ -81,6 +87,7 @@ pub fn render_modals(
     theme: Theme,
     engine: &EngineHandle,
     state: &mut UiState,
+    allow_exit: &AtomicBool,
 ) {
     poll_background_modals(state);
 
@@ -125,7 +132,7 @@ pub fn render_modals(
     if state.show_add_modal {
         render_add_modal(ctx, viewport, textures, theme, engine, state);
     } else if state.show_updater_modal {
-        render_updater_modal(ctx, viewport, textures, theme, state);
+        render_updater_modal(ctx, viewport, textures, theme, state, allow_exit);
     } else if let Some((id, name)) = state.remove_target.clone() {
         render_remove_modal(ctx, viewport, textures, theme, engine, state, &id, &name);
     } else if state.image_preview.is_some() {
@@ -316,6 +323,7 @@ fn render_updater_modal(
     textures: &BackdropTextures,
     theme: Theme,
     state: &mut UiState,
+    allow_exit: &AtomicBool,
 ) {
     let license = detect_license(&paths::license_dir());
     centered_modal_frame(
@@ -349,10 +357,12 @@ fn render_updater_modal(
                 });
             });
             ui.add_space(6.0);
-            let is_github_release = state
-                .update_manifest
-                .as_ref()
-                .is_some_and(|m| m.channel == "github");
+            let auto_github = !crate::updater::configured_github_repo().is_empty();
+            let is_github_release = auto_github
+                || state
+                    .update_manifest
+                    .as_ref()
+                    .is_some_and(|m| m.channel == "github");
             ui.label(
                 RichText::new(format!(
                     "Verificación segura por HTTPS{}. Canal detectado: {:?}",
@@ -368,7 +378,14 @@ fn render_updater_modal(
             );
             ui.add_space(10.0);
 
-            if !is_github_release {
+            if auto_github && state.update_status.is_empty() {
+                state.update_status = format!(
+                    "Buscando actualizaciones (versión actual {}).",
+                    crate::updater::current_app_version()
+                );
+            }
+
+            if !auto_github {
                 ui.label(
                     RichText::new("URL del manifiesto JSON (HTTPS):")
                         .size(11.5)
@@ -435,13 +452,18 @@ fn render_updater_modal(
                     });
             }
 
-            if let Some(downloaded) = &state.update_downloaded_path {
+            if let Some(downloaded) = state.update_downloaded_path.clone() {
+                let is_exe = is_exe_asset(&downloaded.to_string_lossy());
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!("Guardado en: {}", downloaded.to_string_lossy()))
-                            .size(11.5)
-                            .color(theme.green_ink()),
+                        RichText::new(if is_exe {
+                            "Actualización descargada y verificada por SHA-256.".to_string()
+                        } else {
+                            format!("Guardado en: {}", downloaded.to_string_lossy())
+                        })
+                        .size(11.5)
+                        .color(theme.green_ink()),
                     );
                     if glass_action_button(
                         ui,
@@ -458,12 +480,35 @@ fn render_updater_modal(
                         }
                     }
                 });
+                if is_exe {
+                    ui.add_space(8.0);
+                    if green_cta_button(ui, theme, IconKind::Update, "Reiniciar y actualizar", 34.0)
+                        .clicked()
+                    {
+                        match install_update(&downloaded) {
+                            Ok(_) => {
+                                allow_exit.store(true, Ordering::SeqCst);
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                            Err(error) => state.update_error = Some(error.to_string()),
+                        }
+                    }
+                    ui.label(
+                        RichText::new(
+                            "Se cierra esta ventana, se reemplaza el ejecutable y se abre solo.",
+                        )
+                        .size(11.0)
+                        .color(theme.secondary()),
+                    );
+                }
             }
 
             ui.add_space(14.0);
             ui.horizontal(|ui| {
-                let checking = state.update_rx.is_some() || state.download_rx.is_some();
-                if !is_github_release {
+                let checking = state.update_rx.is_some()
+                    || state.download_rx.is_some()
+                    || state.auto_update_rx.is_some();
+                if !auto_github {
                     ui.add_enabled_ui(!checking && !state.update_url.trim().is_empty(), |ui| {
                         if green_cta_button(
                             ui,
@@ -484,10 +529,37 @@ fn render_updater_modal(
                             });
                         }
                     });
+                } else if state.update_manifest.is_none() {
+                    ui.add_enabled_ui(!checking, |ui| {
+                        if green_cta_button(
+                            ui,
+                            theme,
+                            IconKind::Update,
+                            "Buscar actualizaciones",
+                            32.0,
+                        )
+                        .clicked()
+                        {
+                            state.update_error = None;
+                            state.update_status = "Buscando actualizaciones...".to_string();
+                            let repo = crate::updater::configured_github_repo();
+                            let (tx, rx) = mpsc::channel();
+                            state.auto_update_rx = Some(rx);
+                            thread::spawn(move || {
+                                let result = crate::updater::check_github_release(
+                                    &repo,
+                                    crate::updater::current_app_version(),
+                                )
+                                .ok()
+                                .flatten();
+                                let _ = tx.send(result);
+                            });
+                        }
+                    });
                 }
 
                 if let Some(manifest) = state.update_manifest.clone() {
-                    ui.add_enabled_ui(!checking, |ui| {
+                    ui.add_enabled_ui(!checking && state.update_downloaded_path.is_none(), |ui| {
                         let btn_label = if manifest.channel == "github" {
                             "Descargar actualización"
                         } else {
