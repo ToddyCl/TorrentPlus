@@ -60,6 +60,7 @@ pub struct TorrentApp {
 
 impl TorrentApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        super::opener::remember_parent(cc);
         let portable_root = paths::detect_portable_root().or_else(|| Some(paths::exe_dir()));
         let data_dir = paths::app_data_dir();
         let _ = std::fs::create_dir_all(&data_dir);
@@ -70,7 +71,8 @@ impl TorrentApp {
         let settings_path = data_dir.join("settings.json");
         let previous_raw = std::fs::read_to_string(&settings_path).ok();
         let settings = AppSettings::load(&settings_path, portable_root.as_deref(), None);
-        let _ = std::fs::create_dir_all(&settings.download_dir);
+        // La carpeta la crea el hilo del motor: hacerlo acá bloquea el arranque
+        // si la ruta está en una unidad de red desconectada.
         let needs_save = previous_raw
             .as_deref()
             .and_then(|raw| serde_json::from_str::<AppSettings>(raw).ok())
@@ -137,6 +139,7 @@ impl TorrentApp {
             magnet_input: String::new(),
             remove_target: None,
             image_preview: None,
+            image_preview_rx: None,
             copied_until: None,
             notice: None,
             create_sources: Vec::new(),
@@ -181,10 +184,16 @@ impl TorrentApp {
 
     fn render_frame(&mut self, root: &mut egui::Ui) {
         let ctx = root.ctx().clone();
-        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_exit.load(Ordering::SeqCst)
+        // Sin icono de bandeja no se puede recuperar la ventana: no interceptar el cierre.
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.allow_exit.load(Ordering::SeqCst)
+            && self.tray.is_some()
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            // Con la ventana oculta no corre el bucle de eventos: sin este
+            // repintado periódico, "Mostrar" y "Salir" de la bandeja no llegan.
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
             return;
         }
         let viewport = root.max_rect();
@@ -426,7 +435,7 @@ impl TorrentApp {
     fn handle_shortcuts(&mut self, ctx: &Context) {
         let open_torrent = ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::O));
         if open_torrent {
-            if let Some(paths) = rfd::FileDialog::new()
+            if let Some(paths) = super::opener::file_dialog()
                 .add_filter("Archivos Torrent", &["torrent"])
                 .pick_files()
             {

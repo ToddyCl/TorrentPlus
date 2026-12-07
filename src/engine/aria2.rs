@@ -124,6 +124,7 @@ pub struct Aria2Client {
 impl Aria2Client {
     pub fn new(port: u16, secret: &str) -> Result<Self, EngineError> {
         let http = HttpClient::builder()
+            .connect_timeout(Duration::from_millis(800))
             .timeout(Duration::from_secs(15))
             .build()?;
         Ok(Self {
@@ -139,6 +140,26 @@ impl Aria2Client {
         method: &str,
         params: Vec<Value>,
     ) -> Result<T, EngineError> {
+        // El sondeo no puede colgar el refresco: si aria2 no contesta en 3 s,
+        // es mejor reintentar que quedarse 15 s con la UI congelada.
+        let timeout = if method == "aria2.getVersion"
+            || method == "aria2.getGlobalStat"
+            || method.starts_with("aria2.tell")
+            || method.starts_with("aria2.get")
+        {
+            Duration::from_secs(3)
+        } else {
+            Duration::from_secs(15)
+        };
+        self.call_with_timeout(method, params, timeout)
+    }
+
+    pub fn call_with_timeout<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        params: Vec<Value>,
+        timeout: Duration,
+    ) -> Result<T, EngineError> {
         let id = self.seq.fetch_add(1, Ordering::Relaxed);
         let mut rpc_params = Vec::with_capacity(params.len() + 1);
         rpc_params.push(json!(format!("token:{}", self.secret)));
@@ -152,6 +173,7 @@ impl Aria2Client {
         let response = self
             .http
             .post(&self.base_url)
+            .timeout(timeout)
             .json(&body)
             .send()?
             .error_for_status()?;
@@ -180,7 +202,13 @@ impl Aria2Client {
         let deadline = Instant::now() + timeout;
         let mut last_error = None;
         while Instant::now() < deadline {
-            match self.call::<Value>("aria2.getVersion", vec![]) {
+            // Sondeo corto: el timeout general de 3 s haría que un aria2 que aún
+            // no abrió el socket consuma todo el presupuesto en un intento.
+            match self.call_with_timeout::<Value>(
+                "aria2.getVersion",
+                vec![],
+                Duration::from_millis(700),
+            ) {
                 Ok(_) => return Ok(()),
                 Err(error) => {
                     last_error = Some(error);

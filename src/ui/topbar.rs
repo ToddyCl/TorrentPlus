@@ -176,7 +176,7 @@ pub fn render_topbar(
                                 ))
                                 .clicked()
                                 {
-                                    if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                                    if let Some(path) = super::opener::file_dialog().pick_folder() {
                                         let mut next = snapshot.settings.clone();
                                         next.download_dir = path.display().to_string();
                                         engine.send(EngineCommand::UpdateSettings(next));
@@ -272,7 +272,7 @@ pub fn render_topbar(
                         .on_hover_text("Añadir archivo .torrent desde PC (Ctrl+O)")
                         .clicked()
                     {
-                        if let Some(paths) = rfd::FileDialog::new()
+                        if let Some(paths) = super::opener::file_dialog()
                             .add_filter("Archivos Torrent", &["torrent"])
                             .pick_files()
                         {

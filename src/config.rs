@@ -90,14 +90,10 @@ impl AppSettings {
     pub fn normalize(&mut self, portable_root: Option<&Path>, initial_theme: Option<&str>) {
         let defaults = Self::default_for(portable_root, initial_theme);
 
-        // Respetar la carpeta que eligió el usuario; solo caer al default
-        // portable si falta o si la ruta ya no existe.
-        let download_path = Path::new(&self.download_dir);
-        let parent_ok = download_path
-            .parent()
-            .map(|parent| parent.exists())
-            .unwrap_or(false);
-        if self.download_dir.trim().is_empty() || !parent_ok {
+        // Respetar la carpeta elegida. No sondear el disco acá: un `exists()`
+        // sobre una unidad de red/USB desconectada congela el arranque.
+        // Si la ruta no sirve, el motor lo reporta al crear la carpeta.
+        if self.download_dir.trim().is_empty() {
             self.download_dir = defaults.download_dir;
         }
 
@@ -258,12 +254,11 @@ mod tests {
     }
 
     #[test]
-    fn keeps_saved_download_dir_and_falls_back_when_missing() {
+    fn keeps_saved_download_dir_without_touching_the_disk() {
         let root = TempDir::new().expect("temp");
         let app_dir = root.path().join("Torrent+");
         let chosen = root.path().join("OldElectronDownloads");
         fs::create_dir_all(&app_dir).expect("app");
-        fs::create_dir_all(&chosen).expect("chosen");
 
         let settings_path = root.path().join("settings.json");
         fs::write(
@@ -276,21 +271,9 @@ mod tests {
         )
         .expect("write settings");
 
-        // La carpeta que eligió el usuario manda sobre el default portable.
+        // La carpeta que eligió el usuario manda sobre el default portable,
+        // aunque la app todavía no haya comprobado si existe.
         let loaded = AppSettings::load(&settings_path, Some(&app_dir), None);
         assert_eq!(loaded.download_dir, chosen.to_string_lossy());
-
-        // Si la ruta quedó en una carpeta que ya no existe, vuelve al default portable.
-        let missing = root.path().join("disco-que-no-existe").join("Descargas");
-        fs::write(
-            &settings_path,
-            serde_json::json!({ "downloadDir": missing.to_string_lossy() }).to_string(),
-        )
-        .expect("write missing settings");
-        let loaded = AppSettings::load(&settings_path, Some(&app_dir), None);
-        assert_eq!(
-            loaded.download_dir,
-            paths::portable_download_dir(&app_dir).to_string_lossy()
-        );
     }
 }

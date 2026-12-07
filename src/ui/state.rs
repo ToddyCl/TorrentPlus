@@ -80,6 +80,8 @@ pub struct UiState {
     pub magnet_input: String,
     pub remove_target: Option<(String, String)>,
     pub image_preview: Option<(String, Option<TextureHandle>, Option<String>)>,
+    /// Decodificación de la imagen en curso (fuera del hilo de UI).
+    pub image_preview_rx: Option<Receiver<(String, Result<(usize, usize, Vec<u8>), String>)>>,
     pub copied_until: Option<Instant>,
     pub notice: Option<(bool, String, Instant)>,
 

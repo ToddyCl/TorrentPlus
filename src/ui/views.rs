@@ -7,8 +7,7 @@ use crate::engine::{
     CreateTorrentOptions, DesktopStateSnapshot, EngineCommand, EngineHandle, SpeedtestPhase,
     TorrentStatus,
 };
-use crate::license::{LicenseTier, detect_license};
-use crate::paths;
+use crate::license::LicenseTier;
 
 use super::constants::{APP_NAME, APP_VERSION, VERSION_HISTORY};
 use super::format;
@@ -434,7 +433,7 @@ fn render_create_view(
             if green_cta_button(ui, theme, IconKind::FilePlus, "Seleccionar archivos", 30.0)
                 .clicked()
             {
-                if let Some(files) = rfd::FileDialog::new().pick_files() {
+                if let Some(files) = super::opener::file_dialog().pick_files() {
                     for f in files {
                         if !state.create_sources.contains(&f) {
                             state.create_sources.push(f);
@@ -462,7 +461,7 @@ fn render_create_view(
             )
             .clicked()
             {
-                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                if let Some(dir) = super::opener::file_dialog().pick_folder() {
                     state.create_sources = vec![dir.clone()];
                     if let Some(name) = dir.file_name().and_then(|s| s.to_str()) {
                         state.create_name = name.to_string();
@@ -615,7 +614,7 @@ fn render_create_view(
                 } else {
                     format!("{}.torrent", state.create_name.trim())
                 };
-                if let Some(save) = rfd::FileDialog::new()
+                if let Some(save) = super::opener::file_dialog()
                     .set_file_name(&suggested)
                     .add_filter("Torrent", &["torrent"])
                     .save_file()
@@ -1491,7 +1490,7 @@ fn render_speed_view(
             )
             .clicked()
             {
-                if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                if let Some(folder) = super::opener::file_dialog().pick_folder() {
                     let mut next = snapshot.settings.clone();
                     next.download_dir = folder.to_string_lossy().to_string();
                     engine.send(EngineCommand::UpdateSettings(next));
@@ -1590,7 +1589,7 @@ fn render_readme_view(ui: &mut egui::Ui, theme: Theme) {
 // 7. Versión
 // ---------------------------------------------------------------------------
 fn render_version_view(ui: &mut egui::Ui, theme: Theme, state: &mut UiState) {
-    let license = detect_license(&paths::license_dir());
+    let license = crate::license::cached_license();
     let channel_label = match license.tier {
         LicenseTier::Dev => "Modo Desarrollador / Canal Beta",
         LicenseTier::Beta => "Canal Beta",

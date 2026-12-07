@@ -38,9 +38,27 @@ fn main() -> eframe::Result {
         }
     }
     if instance.as_ref().is_some_and(|value| !value.is_single()) {
-        if !after_update {
-            torrent_plus::ui::tray::signal_existing_instance(&paths::app_data_dir());
+        if !after_update && torrent_plus::ui::tray::signal_existing_instance(&paths::app_data_dir())
+        {
+            return Ok(());
         }
+        // No se pudo despertar a la otra instancia (o venía de una actualización):
+        // si el lock quedó libre es que la otra murió, así que reintentar.
+        drop(instance);
+        if let Ok(retry) = single_instance::SingleInstance::new("TorrentPlus-7A4D-2C91") {
+            if retry.is_single() {
+                return torrent_plus::ui::run();
+            }
+        }
+        // Nunca salir en silencio: el usuario pensaría que la app no abre.
+        rfd::MessageDialog::new()
+            .set_title("Torrent+")
+            .set_level(rfd::MessageLevel::Info)
+            .set_description(
+                "Torrent+ ya está abierto. Si no ves la ventana, buscalo en el icono de la \
+                 bandeja del sistema (junto al reloj) o cerralo desde el Administrador de tareas.",
+            )
+            .show();
         return Ok(());
     }
     torrent_plus::ui::run()

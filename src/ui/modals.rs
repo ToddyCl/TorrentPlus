@@ -10,8 +10,6 @@ use eframe::egui::{
 use image::imageops::FilterType;
 
 use crate::engine::{EngineCommand, EngineHandle};
-use crate::license::detect_license;
-use crate::paths;
 use crate::updater::{check_for_update, install_update, is_exe_asset};
 
 use super::constants::HIGH_SPEED_TEST_TORRENTS;
@@ -278,7 +276,7 @@ fn render_add_modal(
                 )
                 .clicked()
                 {
-                    if let Some(paths) = rfd::FileDialog::new()
+                    if let Some(paths) = super::opener::file_dialog()
                         .add_filter("Archivos Torrent", &["torrent"])
                         .pick_files()
                     {
@@ -326,7 +324,7 @@ fn render_updater_modal(
     state: &mut UiState,
     allow_exit: &AtomicBool,
 ) {
-    let license = detect_license(&paths::license_dir());
+    let license = crate::license::cached_license();
     centered_modal_frame(
         ctx,
         "updater-modal",
@@ -706,23 +704,49 @@ fn render_image_preview_modal(
     };
 
     if tex_opt.is_none() && err_opt.is_none() {
-        match image::open(&*path) {
-            Ok(img) => {
-                let thumb = if img.width() > 1600 || img.height() > 1000 {
-                    img.resize(1600, 1000, FilterType::Triangle)
-                } else {
-                    img
-                };
-                let rgba = thumb.to_rgba8();
-                let size = [rgba.width() as usize, rgba.height() as usize];
-                *tex_opt = Some(ctx.load_texture(
-                    format!("preview-{}", path),
-                    egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()),
-                    TextureOptions::LINEAR,
-                ));
-            }
-            Err(err) => {
-                *err_opt = Some(format!("No se pudo decodificar la imagen: {err}"));
+        // Decodificar en otro hilo: una foto de 24 MP o un PNG gigante congela
+        // la ventana varios segundos si se hace dentro del frame.
+        if state.image_preview_rx.is_none() {
+            let decode_path = path.clone();
+            let (tx, rx) = mpsc::channel();
+            state.image_preview_rx = Some(rx);
+            thread::spawn(move || {
+                let decoded = (|| -> Result<(usize, usize, Vec<u8>), String> {
+                    let img = image::open(&decode_path).map_err(|error| error.to_string())?;
+                    let thumb = if img.width() > 1600 || img.height() > 1000 {
+                        img.resize(1600, 1000, FilterType::Triangle)
+                    } else {
+                        img
+                    };
+                    let rgba = thumb.to_rgba8();
+                    Ok((
+                        rgba.width() as usize,
+                        rgba.height() as usize,
+                        rgba.into_raw(),
+                    ))
+                })();
+                let _ = tx.send((decode_path, decoded));
+            });
+        }
+        let received = state
+            .image_preview_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok());
+        if let Some((decoded_path, decoded)) = received {
+            state.image_preview_rx = None;
+            if decoded_path == *path {
+                match decoded {
+                    Ok((width, height, data)) => {
+                        *tex_opt = Some(ctx.load_texture(
+                            format!("preview-{path}"),
+                            egui::ColorImage::from_rgba_unmultiplied([width, height], &data),
+                            TextureOptions::LINEAR,
+                        ));
+                    }
+                    Err(err) => {
+                        *err_opt = Some(format!("No se pudo decodificar la imagen: {err}"));
+                    }
+                }
             }
         }
     }
@@ -800,6 +824,12 @@ fn render_image_preview_modal(
                 });
             } else if let Some(err) = err_clone {
                 ui.label(RichText::new(err).size(12.5).color(theme.error_red()));
+            } else {
+                ui.label(
+                    RichText::new("Cargando vista previa...")
+                        .size(12.5)
+                        .color(theme.secondary()),
+                );
             }
 
             if close_now {

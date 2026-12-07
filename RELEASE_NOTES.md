@@ -1,33 +1,30 @@
-# Torrent+ 1.2.1
+# Torrent+ 1.2.2
 
-Arreglos de seguridad y velocidad detectados en una auditoría interna.
+Versión enfocada en los cuelgues que reportaron varios usuarios: la app se quedaba
+trabada, no abría o el diálogo de archivos no aparecía.
 
 ## Descargar
 
-Archivo: `TorrentPlus-1.2.1-win64.zip`
+Archivo: `TorrentPlus-1.2.2-win64.zip`
 
 1. Extraé el ZIP en una carpeta.
 2. Ejecutá `Torrent+.exe`.
 3. Si SmartScreen avisa, usá **Más información → Ejecutar de todas formas** solo si lo bajaste de este repositorio oficial.
 
-Si ya tenés la 1.2.0, no hace falta bajar nada: el botón azul de arriba aparece solo y se actualiza con un clic.
+Si ya tenés la 1.2.x, el botón azul de arriba se actualiza solo con un clic.
 
-## Arreglos
+## Qué se congelaba y cómo se arregló
 
-- **La carpeta de descargas elegida ya no se pierde** al reiniciar la app.
-- **"Eliminar con archivos" ya no borra la carpeta completa** de un torrent sembrado: solo borra los archivos de ese torrent. Era el único camino real a perder datos.
-- **La actualización exige SHA-256 válido**: si GitHub no publica el hash, no se descarga ni se instala.
-- **Nombre de archivo saneado** al guardar la actualización (no puede escribir fuera de su carpeta).
-- **Si aria2 se cae, la app lo detecta** y el botón de reintentar ahora sí reinicia el motor (antes quedaba "descargando" congelado).
-- **Si falla un reinicio del motor**, queda como error reintentable en vez de inservible hasta cerrar.
-- **Ajustes a prueba de corte**: se guardan de forma atómica y un JSON roto se conserva como `.bad` en vez de perderse.
-- **Versión visible correcta** en las propiedades del `.exe` (antes decía 1.1.0).
-
-## Velocidad
-
-- Límite de peers por torrent: 200 en vez de "sin límite" (evita miles de conexiones que no suman velocidad).
-- Se quitó el tope fijo de 1 MB del buffer de recepción: Windows vuelve a ajustarlo solo.
-- Trackers muertos se descartan antes (timeout 5/10 s en vez de 10/15).
+- **Diálogo de archivos sin ventana padre**: podía abrirse detrás de la app y parecer que se colgó. Ahora el diálogo tiene a Torrent+ como dueño y siempre aparece al frente.
+- **Escaneo de licencia en cada frame**: leer la carpeta del ejecutable 60 veces por segundo con el modal abierto causaba tirones. Ahora se hace una sola vez.
+- **Vista previa de imágenes**: una foto grande se decodificaba en el hilo de la interfaz y bloqueaba segundos. Ahora se decodifica aparte y muestra "Cargando...".
+- **Crear `.torrent`**: hashear cientos de GB bloqueaba toda la app varios minutos. Ahora corre en segundo plano y avisa cuando termina.
+- **Probar trackers**: podía bloquear el motor decenas de segundos por un tracker muerto. Ahora los tiempos de espera son cortos.
+- **Motor lento**: cada consulta a aria2 podía esperar 15 s y se encadenaban. Ahora el sondeo corta a los 3 s y un fallo aislado no marca el motor como caído.
+- **Borrar con archivos**: el borrado de miles de archivos y su deduplicación bloqueaban el motor. Ahora usa un índice y borra en segundo plano.
+- **Cerrar a la bandeja**: si el icono de bandeja no se creaba, la ventana no volvía. Ahora, sin bandeja, la X cierra la app.
+- **Segundo doble clic**: la app salía en silencio cuando creía que ya estaba abierta. Ahora, si no puede traer la ventana al frente, avisa con un mensaje.
+- **Arranque en disco de red**: ya no se sondea ni se crea la carpeta de descargas antes de mostrar la ventana.
 
 ## Notas
 

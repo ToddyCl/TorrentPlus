@@ -228,7 +228,7 @@ pub fn render_torrents_panel(
                             if green_cta_button(ui, theme, IconKind::Plus, "Abrir .torrent", 34.0)
                                 .clicked()
                             {
-                                if let Some(paths) = rfd::FileDialog::new()
+                                if let Some(paths) = super::opener::file_dialog()
                                     .add_filter("Archivos Torrent", &["torrent"])
                                     .pick_files()
                                 {

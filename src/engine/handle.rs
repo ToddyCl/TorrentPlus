@@ -97,7 +97,10 @@ impl EngineHandle {
     }
 
     pub fn speedtest_result(&self) -> Option<Result<SpeedtestResult, String>> {
-        self.speedtest.read().expect("speedtest").clone()
+        self.speedtest
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn speedtest_progress(&self) -> SpeedtestProgress {
@@ -108,19 +111,25 @@ impl EngineHandle {
     }
 
     pub fn create_torrent_result(&self) -> Option<Result<CreateTorrentResult, String>> {
-        self.create_result.read().expect("create_result").clone()
+        self.create_result
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn clear_create_torrent_result(&self) {
-        *self.create_result.write().expect("create_result") = None;
+        *self
+            .create_result
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     pub fn snapshot(&self) -> DesktopStateSnapshot {
-        self.state.read().expect("engine state").clone()
+        self.state.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn take_notices(&self) -> Vec<EngineNotice> {
-        std::mem::take(&mut *self.notices.write().expect("notices"))
+        std::mem::take(&mut *self.notices.write().unwrap_or_else(|e| e.into_inner()))
     }
 
     pub fn send(&self, command: EngineCommand) {
@@ -172,16 +181,27 @@ fn engine_thread(
     shutdown: Arc<AtomicBool>,
 ) {
     let mut service: Option<Aria2Service> = match Aria2Service::start(config.clone()) {
-        Ok(service) => Some(service),
+        Ok(service) => {
+            // Marcar listo antes del primer refresco: si no, la UI cree que el
+            // motor está caído durante el primer segundo.
+            let mut guard = state.write().unwrap_or_else(|e| e.into_inner());
+            guard.engine_ready = true;
+            guard.engine_error = None;
+            Some(service)
+        }
         Err(error) => {
             push_error(&notices, &error);
-            let mut guard = state.write().expect("engine state");
+            let mut guard = state.write().unwrap_or_else(|e| e.into_inner());
             guard.engine_ready = false;
             guard.engine_error = Some(error.to_string());
             None
         }
     };
     let mut last_refresh = Instant::now() - Duration::from_secs(1);
+    let mut refresh_failures = 0u32;
+    let mut creating = false;
+    let (create_tx, create_worker_rx) =
+        mpsc::channel::<(Result<CreateTorrentResult, String>, Vec<PathBuf>, bool)>();
 
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -264,21 +284,23 @@ fn engine_thread(
                                 .map_err(EngineError::from)
                                 .map(|_| {
                                     config.settings = next.clone();
-                                    state.write().expect("engine state").settings = next;
+                                    state.write().unwrap_or_else(|e| e.into_inner()).settings =
+                                        next;
                                 })
                         }
                     }
                     EngineCommand::RetryEngine => {
-                        let dead = service
-                            .as_ref()
-                            .is_none_or(|_| !state.read().expect("engine state").engine_ready);
+                        let dead = service.as_ref().is_none_or(|_| {
+                            !state.read().unwrap_or_else(|e| e.into_inner()).engine_ready
+                        });
                         if dead {
                             // Soltar el servicio muerto antes de recrearlo.
                             service = None;
                             match Aria2Service::start(config.clone()) {
                                 Ok(s) => {
                                     {
-                                        let mut guard = state.write().expect("engine state");
+                                        let mut guard =
+                                            state.write().unwrap_or_else(|e| e.into_inner());
                                         guard.engine_error = None;
                                         guard.engine_ready = true;
                                     }
@@ -291,7 +313,8 @@ fn engine_thread(
                                     Ok(())
                                 }
                                 Err(error) => {
-                                    let mut guard = state.write().expect("engine state");
+                                    let mut guard =
+                                        state.write().unwrap_or_else(|e| e.into_inner());
                                     guard.engine_ready = false;
                                     guard.engine_error = Some(error.to_string());
                                     Err(error)
@@ -302,54 +325,25 @@ fn engine_thread(
                         }
                     }
                     EngineCommand::CreateTorrent(options, seed) => {
-                        let sources = options.sources.clone();
-                        match super::create_torrent::create_torrent(options.clone()) {
-                            Ok(result) => {
-                                *create_result.write().expect("create_result") =
-                                    Some(Ok(result.clone()));
-                                push_notice(
-                                    &notices,
-                                    false,
-                                    format!(
-                                        "Torrent creado: {} · {} · {} piezas",
-                                        result.name, result.info_hash, result.total_pieces
-                                    ),
-                                );
-                                if seed {
-                                    if let Some(s) = service.as_mut() {
-                                        let target = sources
-                                            .first()
-                                            .and_then(|source| source.parent())
-                                            .map(PathBuf::from);
-                                        std::fs::read(&result.output_path)
-                                            .map_err(EngineError::from)
-                                            .and_then(|bytes| {
-                                                s.add_torrent_buffer_at(
-                                                    &result.name,
-                                                    &bytes,
-                                                    &result.output_path.to_string_lossy(),
-                                                    target,
-                                                )
-                                            })
-                                            .map(|_| ())
-                                    } else {
-                                        push_notice(
-                                            &notices,
-                                            false,
-                                            "Torrent creado, pero no se pudo sembrar porque falta aria2c."
-                                                .to_string(),
-                                        );
-                                        Ok(())
-                                    }
-                                } else {
-                                    Ok(())
-                                }
-                            }
-                            Err(error) => {
-                                *create_result.write().expect("create_result") =
-                                    Some(Err(error.to_string()));
-                                Err(error)
-                            }
+                        if creating {
+                            push_notice(
+                                &notices,
+                                false,
+                                "Ya se está creando un torrent; esperá a que termine.".to_string(),
+                            );
+                            Ok(())
+                        } else {
+                            // Hashear cientos de GB tarda minutos: fuera del hilo del
+                            // motor para que no se congelen refresco ni comandos.
+                            creating = true;
+                            let sources = options.sources.clone();
+                            let tx = create_tx.clone();
+                            thread::spawn(move || {
+                                let result = super::create_torrent::create_torrent(options)
+                                    .map_err(|error| error.to_string());
+                                let _ = tx.send((result, sources, seed));
+                            });
+                            Ok(())
                         }
                     }
                     EngineCommand::AddTracker(url) => match service.as_mut() {
@@ -404,33 +398,35 @@ fn engine_thread(
                     },
                     EngineCommand::Speedtest => {
                         speedtest_cancel.store(false, Ordering::SeqCst);
-                        *speedtest.write().expect("speedtest") = None;
-                        *speedtest_progress.write().expect("speedtest_progress") =
-                            SpeedtestProgress {
-                                phase: super::speedtest::SpeedtestPhase::Connecting,
-                                ..Default::default()
-                            };
+                        *speedtest.write().unwrap_or_else(|e| e.into_inner()) = None;
+                        *speedtest_progress
+                            .write()
+                            .unwrap_or_else(|e| e.into_inner()) = SpeedtestProgress {
+                            phase: super::speedtest::SpeedtestPhase::Connecting,
+                            ..Default::default()
+                        };
                         let speedtest_out = speedtest.clone();
                         let progress_out = speedtest_progress.clone();
                         let cancel_flag = speedtest_cancel.clone();
                         thread::spawn(move || {
                             let res = run_speedtest_with_progress(&cancel_flag, |prog| {
-                                *progress_out.write().expect("speedtest_progress") = prog;
+                                *progress_out.write().unwrap_or_else(|e| e.into_inner()) = prog;
                             });
                             if let Err(ref err) = res {
-                                let mut p = progress_out.write().expect("speedtest_progress");
+                                let mut p = progress_out.write().unwrap_or_else(|e| e.into_inner());
                                 p.phase = super::speedtest::SpeedtestPhase::Error;
                                 p.error = Some(err.to_string());
                             }
-                            *speedtest_out.write().expect("speedtest") =
+                            *speedtest_out.write().unwrap_or_else(|e| e.into_inner()) =
                                 Some(res.map_err(|e| e.to_string()));
                         });
                         Ok(())
                     }
                     EngineCommand::CancelSpeedtest => {
                         speedtest_cancel.store(true, Ordering::SeqCst);
-                        *speedtest_progress.write().expect("speedtest_progress") =
-                            SpeedtestProgress::default();
+                        *speedtest_progress
+                            .write()
+                            .unwrap_or_else(|e| e.into_inner()) = SpeedtestProgress::default();
                         Ok(())
                     }
                     EngineCommand::Shutdown => Ok(()),
@@ -438,24 +434,88 @@ fn engine_thread(
                 if let Err(error) = result {
                     push_error(&notices, &error);
                 }
-                last_refresh = Instant::now() - Duration::from_secs(1);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+
+        // Resultado del hashing de "Crear .torrent" (corre en otro hilo).
+        while let Ok((result, sources, seed)) = create_worker_rx.try_recv() {
+            creating = false;
+            match result {
+                Ok(created) => {
+                    *create_result.write().unwrap_or_else(|e| e.into_inner()) =
+                        Some(Ok(created.clone()));
+                    push_notice(
+                        &notices,
+                        false,
+                        format!(
+                            "Torrent creado: {} · {} · {} piezas",
+                            created.name, created.info_hash, created.total_pieces
+                        ),
+                    );
+                    if seed {
+                        let outcome = match service.as_mut() {
+                            Some(s) => {
+                                let target = sources
+                                    .first()
+                                    .and_then(|source| source.parent())
+                                    .map(PathBuf::from);
+                                std::fs::read(&created.output_path)
+                                    .map_err(EngineError::from)
+                                    .and_then(|bytes| {
+                                        s.add_torrent_buffer_at(
+                                            &created.name,
+                                            &bytes,
+                                            &created.output_path.to_string_lossy(),
+                                            target,
+                                        )
+                                        .map(|_| ())
+                                    })
+                            }
+                            None => {
+                                push_notice(
+                                    &notices,
+                                    false,
+                                    "Torrent creado, pero no se pudo sembrar porque falta aria2c."
+                                        .to_string(),
+                                );
+                                Ok(())
+                            }
+                        };
+                        if let Err(error) = outcome {
+                            push_error(&notices, &error);
+                        }
+                    }
+                }
+                Err(message) => {
+                    *create_result.write().unwrap_or_else(|e| e.into_inner()) =
+                        Some(Err(message.clone()));
+                    push_notice(
+                        &notices,
+                        true,
+                        format!("No se pudo crear el torrent: {message}"),
+                    );
+                }
+            }
+            last_refresh = Instant::now() - Duration::from_secs(1);
         }
 
         if last_refresh.elapsed() >= Duration::from_secs(1) {
             if let Some(s) = service.as_mut() {
                 match s.refresh_snapshot() {
                     Ok(snapshot) => {
-                        *state.write().expect("engine state") = snapshot;
+                        refresh_failures = 0;
+                        *state.write().unwrap_or_else(|e| e.into_inner()) = snapshot;
                     }
                     Err(error) => {
-                        let mut guard = state.write().expect("engine state");
-                        // aria2 puede seguir vivo con un fallo puntual; solo se marca
-                        // caído si el refresco falla de forma persistente al reintentar.
-                        guard.engine_error = Some(error.to_string());
-                        guard.engine_ready = false;
+                        // Un fallo aislado no es motor caído: solo tras 2 seguidos.
+                        refresh_failures += 1;
+                        if refresh_failures >= 2 {
+                            let mut guard = state.write().unwrap_or_else(|e| e.into_inner());
+                            guard.engine_error = Some(error.to_string());
+                            guard.engine_ready = false;
+                        }
                     }
                 }
             }

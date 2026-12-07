@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::net::{ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -568,7 +568,7 @@ impl Aria2Service {
             }
         }
 
-        let mut deletion_targets: Vec<String> = Vec::new();
+        let mut deletion_targets = DeleteTargets::default();
         if delete_files {
             if let Some(ref r) = raw {
                 // Nunca borrar `dir` completo: al sembrar, aria2 lo fija al padre
@@ -585,19 +585,17 @@ impl Aria2Service {
                     .map(|info| info.name.as_str())
                     .filter(|name| !name.is_empty())
                 {
-                    push_with_aria2_sibling(
-                        &mut deletion_targets,
-                        &PathBuf::from(base_dir).join(bt_name),
-                    );
+                    deletion_targets
+                        .push_with_aria2_sibling(&PathBuf::from(base_dir).join(bt_name));
                 }
                 for f in &r.files {
                     if !f.path.is_empty() && !f.path.starts_with("[METADATA]") {
-                        push_with_aria2_sibling(&mut deletion_targets, Path::new(&f.path));
+                        deletion_targets.push_with_aria2_sibling(Path::new(&f.path));
                     }
                 }
             }
             if !save_path.is_empty() {
-                push_with_aria2_sibling(&mut deletion_targets, Path::new(&save_path));
+                deletion_targets.push_with_aria2_sibling(Path::new(&save_path));
             }
         }
 
@@ -613,10 +611,14 @@ impl Aria2Service {
         self.completed
             .retain(|key, item| key != gid && item.id != gid);
 
-        if delete_files {
-            for target in &deletion_targets {
-                delete_target_safely(target, &download_dir);
-            }
+        if delete_files && !deletion_targets.list.is_empty() {
+            // Borrar miles de archivos puede tardar minutos: fuera del hilo del motor.
+            let targets = deletion_targets.list;
+            thread::spawn(move || {
+                for target in &targets {
+                    delete_target_safely(target, &download_dir);
+                }
+            });
         }
         self.save_meta()?;
         self.save_completed()?;
@@ -781,7 +783,8 @@ impl Aria2Service {
 
     pub fn refresh_best_trackers(&mut self) -> Result<usize, EngineError> {
         let client = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(10))
+            .connect_timeout(Duration::from_secs(2))
+            .timeout(Duration::from_secs(4))
             .build()?;
         let text = client
             .get("https://ngosang.github.io/trackerslist/trackers_best.txt")
@@ -1001,7 +1004,8 @@ fn probe_tracker(url: &str) -> (bool, Option<u64>) {
         .replace("wss://", "https://")
         .replace("ws://", "http://");
     let client = match reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(4))
+        .connect_timeout(Duration::from_secs(2))
+        .timeout(Duration::from_secs(2))
         .build()
     {
         Ok(client) => client,
@@ -1033,7 +1037,7 @@ fn probe_udp_tracker(url: &str) -> bool {
     let Ok(socket) = UdpSocket::bind("0.0.0.0:0") else {
         return false;
     };
-    let _ = socket.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = socket.set_read_timeout(Some(Duration::from_millis(1500)));
     let transaction = rand::random::<u32>();
     let mut packet = [0u8; 16];
     packet[0..8].copy_from_slice(&0x0000_0417_2710_1980u64.to_be_bytes());
@@ -1106,19 +1110,28 @@ mod tests {
     }
 }
 
-fn push_unique_target(targets: &mut Vec<String>, path: &Path) {
-    let s = path.to_string_lossy().into_owned();
-    if !s.is_empty() && !targets.contains(&s) {
-        targets.push(s);
-    }
+/// Deduplica con HashSet: con decenas de miles de archivos, `Vec::contains`
+/// por cada destino era O(n²) y trababa el motor.
+#[derive(Default)]
+struct DeleteTargets {
+    list: Vec<String>,
+    seen: HashSet<String>,
 }
 
-fn push_with_aria2_sibling(targets: &mut Vec<String>, path: &Path) {
-    push_unique_target(targets, path);
-    let mut aria2_os = path.as_os_str().to_os_string();
-    aria2_os.push(".aria2");
-    let aria2_path = PathBuf::from(aria2_os);
-    push_unique_target(targets, &aria2_path);
+impl DeleteTargets {
+    fn push(&mut self, path: &Path) {
+        let text = path.to_string_lossy().into_owned();
+        if !text.is_empty() && self.seen.insert(text.clone()) {
+            self.list.push(text);
+        }
+    }
+
+    fn push_with_aria2_sibling(&mut self, path: &Path) {
+        self.push(path);
+        let mut aria2_os = path.as_os_str().to_os_string();
+        aria2_os.push(".aria2");
+        self.push(&PathBuf::from(aria2_os));
+    }
 }
 
 fn canonical_components(path: &Path) -> Vec<String> {

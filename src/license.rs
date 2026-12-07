@@ -247,6 +247,15 @@ pub fn detect_license(dir: &Path) -> LicenseDetection {
     }
 }
 
+/// Escanear la carpeta del exe cuesta I/O (y con antivirus, mucho más):
+/// se hace una vez por proceso en vez de en cada frame.
+pub fn cached_license() -> LicenseDetection {
+    static CACHE: std::sync::OnceLock<LicenseDetection> = std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| detect_license(&crate::paths::license_dir()))
+        .clone()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

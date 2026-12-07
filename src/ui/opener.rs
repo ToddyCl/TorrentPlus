@@ -1,7 +1,57 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
+    RawWindowHandle, WindowHandle,
+};
 
 use crate::engine::is_risky_executable;
+
+struct ParentWindow {
+    window: RawWindowHandle,
+    display: RawDisplayHandle,
+}
+
+// El handle pertenece a la ventana principal, que vive hasta que cierra la app.
+unsafe impl Send for ParentWindow {}
+unsafe impl Sync for ParentWindow {}
+
+impl HasWindowHandle for ParentWindow {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        Ok(unsafe { WindowHandle::borrow_raw(self.window) })
+    }
+}
+
+impl HasDisplayHandle for ParentWindow {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Ok(unsafe { DisplayHandle::borrow_raw(self.display) })
+    }
+}
+
+static PARENT: OnceLock<ParentWindow> = OnceLock::new();
+
+/// Registra la ventana principal para que los diálogos nativos tengan dueño:
+/// sin dueño pueden abrirse detrás y parece que la app se colgó.
+pub fn remember_parent<W: HasWindowHandle + HasDisplayHandle + ?Sized>(window: &W) {
+    let (Ok(window_handle), Ok(display_handle)) = (window.window_handle(), window.display_handle())
+    else {
+        return;
+    };
+    let _ = PARENT.set(ParentWindow {
+        window: window_handle.as_raw(),
+        display: display_handle.as_raw(),
+    });
+}
+
+/// Diálogo de archivos con la ventana principal como padre.
+pub fn file_dialog() -> rfd::FileDialog {
+    match PARENT.get() {
+        Some(parent) => rfd::FileDialog::new().set_parent(parent),
+        None => rfd::FileDialog::new(),
+    }
+}
 
 /// Resuelve la carpeta existente más cercana: la propia ruta si ya es un directorio,
 /// o el primer ancestro existente si el archivo/subcarpeta aún no se creó en disco.
