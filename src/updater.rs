@@ -103,11 +103,21 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
+fn valid_sha256(digest: Option<&str>) -> Option<String> {
+    let sha = digest?
+        .trim()
+        .trim_start_matches("sha256:")
+        .to_ascii_lowercase();
+    (sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit())).then_some(sha)
+}
+
 fn select_github_asset(release: &GitHubRelease) -> Option<&GitHubAsset> {
     release
         .assets
         .iter()
         .filter(|a| a.browser_download_url.starts_with("https://"))
+        // Sin digest de GitHub no hay forma de verificar: no se ofrece.
+        .filter(|a| valid_sha256(a.digest.as_deref()).is_some())
         .filter(|a| {
             let lower = a.name.to_ascii_lowercase();
             lower.ends_with(".exe") || lower.ends_with(".zip")
@@ -147,16 +157,10 @@ pub fn parse_github_release(
         return Ok(None);
     }
     let (url, sha256) = match select_github_asset(&release) {
-        Some(asset) => {
-            let sha = asset
-                .digest
-                .as_deref()
-                .unwrap_or("")
-                .trim()
-                .trim_start_matches("sha256:")
-                .to_string();
-            (asset.browser_download_url.clone(), sha)
-        }
+        Some(asset) => (
+            asset.browser_download_url.clone(),
+            valid_sha256(asset.digest.as_deref()).unwrap_or_default(),
+        ),
         None => (release.html_url.clone(), String::new()),
     };
     if !url.starts_with("https://") {
@@ -251,25 +255,34 @@ pub fn download_and_verify(
     let mut bytes = Vec::new();
     response.read_to_end(&mut bytes)?;
     let expected_hash = manifest.sha256.trim();
-    if !expected_hash.is_empty() {
-        let actual = hex::encode(Sha256::digest(&bytes));
-        if !actual.eq_ignore_ascii_case(expected_hash) {
-            return Err(EngineError::InvalidInput(format!(
-                "SHA-256 no coincide. Esperado {}, recibido {actual}.",
-                manifest.sha256
-            )));
-        }
+    if expected_hash.len() != 64 || !expected_hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(EngineError::InvalidInput(
+            "La actualización no trae un SHA-256 válido; se cancela.".to_string(),
+        ));
+    }
+    let actual = hex::encode(Sha256::digest(&bytes));
+    if !actual.eq_ignore_ascii_case(expected_hash) {
+        return Err(EngineError::InvalidInput(format!(
+            "SHA-256 no coincide. Esperado {}, recibido {actual}.",
+            manifest.sha256
+        )));
     }
     std::fs::create_dir_all(target_dir)?;
-    let file_name = manifest
+    let raw_name = manifest
         .url
         .split('?')
         .next()
         .unwrap_or(&manifest.url)
         .rsplit('/')
         .next()
-        .filter(|name| !name.is_empty() && name.len() < 120)
-        .unwrap_or("TorrentPlus-update.zip");
+        .unwrap_or("");
+    let file_name = raw_name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
+    let file_name =
+        if file_name.is_empty() || file_name.len() >= 120 || file_name.chars().all(|c| c == '.') {
+            "TorrentPlus-update.zip".to_string()
+        } else {
+            file_name
+        };
     let output = target_dir.join(format!(
         "{}-{}",
         manifest

@@ -1,5 +1,5 @@
 pub const APP_NAME: &str = "Torrent+";
-pub const APP_VERSION: &str = "v1.2";
+pub const APP_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 pub struct PresetTorrent {
     pub id: &'static str,

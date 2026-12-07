@@ -66,7 +66,8 @@ pub fn poll_background_modals(state: &mut UiState) {
                 Ok(path) => {
                     state.update_status =
                         "Paquete descargado y verificado por SHA-256.".to_string();
-                    state.update_downloaded_path = Some(path);
+                    // Si cerró el modal, canceló: no instalarlo al reabrirlo.
+                    state.update_downloaded_path = state.show_updater_modal.then_some(path);
                     state.update_error = None;
                 }
                 Err(err) => {
@@ -461,6 +462,9 @@ fn render_updater_modal(
             if let Some(downloaded) = state.update_downloaded_path.clone() {
                 let is_exe = is_exe_asset(&downloaded.to_string_lossy());
                 if is_exe {
+                    // Consumir la ruta antes de instalar: eframe renderiza un frame
+                    // más tras Close y sin esto se instalaría dos veces.
+                    state.update_downloaded_path = None;
                     // Un clic en el botón de arriba basta: instala y reinicia solo.
                     state.update_status =
                         "Actualización verificada. Reiniciando con la versión nueva...".to_string();

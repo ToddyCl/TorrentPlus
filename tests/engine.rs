@@ -85,6 +85,9 @@ fn aria2_args_keep_native_speed_tuning() {
     assert!(joined.contains("--stop-with-process=1234"));
     assert!(joined.contains("--bt-tracker=udp://tracker.example:1337"));
     assert!(joined.contains("--rpc-secret=secret"));
+    // Sin tope de peers no se deja "sin límite": 200 evita miles de sockets.
+    assert!(joined.contains("--bt-max-peers=200"));
+    assert!(!joined.contains("--socket-recv-buffer-size"));
 }
 
 #[test]

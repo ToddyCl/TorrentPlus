@@ -69,12 +69,20 @@ impl AppSettings {
             return defaults;
         };
         let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&text) else {
+            // Guardar el original roto: el próximo save lo reemplazaría por defaults.
+            let _ = fs::rename(path, path.with_extension("json.bad"));
             return defaults;
         };
         if value.get("downloadDir").is_none() && value.get("download_dir").is_none() {
             value["downloadDir"] = json!(defaults.download_dir);
         }
-        let mut settings: Self = serde_json::from_value(value).unwrap_or(defaults);
+        let mut settings: Self = match serde_json::from_value(value) {
+            Ok(settings) => settings,
+            Err(_) => {
+                let _ = fs::rename(path, path.with_extension("json.bad"));
+                defaults
+            }
+        };
         settings.normalize(portable_root, initial_theme);
         settings
     }
@@ -82,19 +90,15 @@ impl AppSettings {
     pub fn normalize(&mut self, portable_root: Option<&Path>, initial_theme: Option<&str>) {
         let defaults = Self::default_for(portable_root, initial_theme);
 
-        if let Some(root) = portable_root {
-            self.download_dir = paths::portable_download_dir(root)
-                .to_string_lossy()
-                .into_owned();
-        } else {
-            let download_path = Path::new(&self.download_dir);
-            let parent_ok = download_path
-                .parent()
-                .map(|parent| parent.exists())
-                .unwrap_or(false);
-            if self.download_dir.trim().is_empty() || !parent_ok {
-                self.download_dir = defaults.download_dir;
-            }
+        // Respetar la carpeta que eligió el usuario; solo caer al default
+        // portable si falta o si la ruta ya no existe.
+        let download_path = Path::new(&self.download_dir);
+        let parent_ok = download_path
+            .parent()
+            .map(|parent| parent.exists())
+            .unwrap_or(false);
+        if self.download_dir.trim().is_empty() || !parent_ok {
+            self.download_dir = defaults.download_dir;
         }
 
         self.max_conns = if self.max_conns == 0 {
@@ -132,7 +136,10 @@ impl AppSettings {
             fs::create_dir_all(parent)?;
         }
         let text = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        fs::write(path, text)
+        // Escritura atómica: un corte a mitad no deja el JSON truncado.
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, text)?;
+        fs::rename(&tmp, path)
     }
 }
 
@@ -251,24 +258,35 @@ mod tests {
     }
 
     #[test]
-    fn portable_root_forces_adjacent_download_dir() {
+    fn keeps_saved_download_dir_and_falls_back_when_missing() {
         let root = TempDir::new().expect("temp");
         let app_dir = root.path().join("Torrent+");
-        let stale_other = root.path().join("OldElectronDownloads");
+        let chosen = root.path().join("OldElectronDownloads");
         fs::create_dir_all(&app_dir).expect("app");
-        fs::create_dir_all(&stale_other).expect("stale");
+        fs::create_dir_all(&chosen).expect("chosen");
 
         let settings_path = root.path().join("settings.json");
         fs::write(
             &settings_path,
             serde_json::json!({
-                "downloadDir": stale_other.to_string_lossy(),
+                "downloadDir": chosen.to_string_lossy(),
                 "theme": "dark"
             })
             .to_string(),
         )
-        .expect("write stale settings");
+        .expect("write settings");
 
+        // La carpeta que eligió el usuario manda sobre el default portable.
+        let loaded = AppSettings::load(&settings_path, Some(&app_dir), None);
+        assert_eq!(loaded.download_dir, chosen.to_string_lossy());
+
+        // Si la ruta quedó en una carpeta que ya no existe, vuelve al default portable.
+        let missing = root.path().join("disco-que-no-existe").join("Descargas");
+        fs::write(
+            &settings_path,
+            serde_json::json!({ "downloadDir": missing.to_string_lossy() }).to_string(),
+        )
+        .expect("write missing settings");
         let loaded = AppSettings::load(&settings_path, Some(&app_dir), None);
         assert_eq!(
             loaded.download_dir,

@@ -269,7 +269,12 @@ fn engine_thread(
                         }
                     }
                     EngineCommand::RetryEngine => {
-                        if service.is_none() {
+                        let dead = service
+                            .as_ref()
+                            .is_none_or(|_| !state.read().expect("engine state").engine_ready);
+                        if dead {
+                            // Soltar el servicio muerto antes de recrearlo.
+                            service = None;
                             match Aria2Service::start(config.clone()) {
                                 Ok(s) => {
                                     {
@@ -446,7 +451,11 @@ fn engine_thread(
                         *state.write().expect("engine state") = snapshot;
                     }
                     Err(error) => {
-                        state.write().expect("engine state").engine_error = Some(error.to_string());
+                        let mut guard = state.write().expect("engine state");
+                        // aria2 puede seguir vivo con un fallo puntual; solo se marca
+                        // caído si el refresco falla de forma persistente al reintentar.
+                        guard.engine_error = Some(error.to_string());
+                        guard.engine_ready = false;
                     }
                 }
             }

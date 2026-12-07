@@ -84,7 +84,7 @@ fn rejects_bad_hash() {
 }
 
 #[test]
-fn github_release_detects_newer_version_and_picks_zip_asset() {
+fn github_release_detects_newer_version_and_picks_verified_exe() {
     let payload = r#"{
         "tag_name": "v1.2.0",
         "name": "Torrent+ 1.2.0",
@@ -95,12 +95,13 @@ fn github_release_detects_newer_version_and_picks_zip_asset() {
         "assets": [
             {
                 "name": "Torrent+.exe",
-                "browser_download_url": "https://github.com/example/TorrentPlus/releases/download/v1.2.0/Torrent+.exe"
+                "browser_download_url": "https://github.com/example/TorrentPlus/releases/download/v1.2.0/Torrent+.exe",
+                "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
             },
             {
                 "name": "Torrent+-portable.zip",
                 "browser_download_url": "https://github.com/example/TorrentPlus/releases/download/v1.2.0/Torrent+-portable.zip",
-                "digest": "sha256:abcdef123456"
+                "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
             }
         ]
     }"#;
@@ -113,8 +114,33 @@ fn github_release_detects_newer_version_and_picks_zip_asset() {
         manifest.url,
         "https://github.com/example/TorrentPlus/releases/download/v1.2.0/Torrent+.exe"
     );
-    assert!(manifest.sha256.is_empty());
+    assert_eq!(manifest.sha256, "1".repeat(64));
     assert_eq!(manifest.notes, "Mejoras de velocidad");
+}
+
+#[test]
+fn github_release_ignores_assets_without_digest() {
+    let payload = r#"{
+        "tag_name": "v1.2.0",
+        "name": "Torrent+ 1.2.0",
+        "html_url": "https://github.com/example/TorrentPlus/releases/tag/v1.2.0",
+        "draft": false,
+        "assets": [
+            {
+                "name": "Torrent+.exe",
+                "browser_download_url": "https://github.com/example/TorrentPlus/releases/download/v1.2.0/Torrent+.exe"
+            }
+        ]
+    }"#;
+    let manifest = parse_github_release(payload, "1.1.0")
+        .expect("parse")
+        .expect("newer release");
+    // Sin digest no se descarga nada: queda el enlace a la página del release.
+    assert_eq!(
+        manifest.url,
+        "https://github.com/example/TorrentPlus/releases/tag/v1.2.0"
+    );
+    assert!(manifest.sha256.is_empty());
 }
 
 #[test]
@@ -128,7 +154,7 @@ fn github_release_falls_back_to_zip_when_no_exe_asset() {
             {
                 "name": "TorrentPlus-1.2.0-win64.zip",
                 "browser_download_url": "https://github.com/example/TorrentPlus/releases/download/v1.2.0/TorrentPlus-1.2.0-win64.zip",
-                "digest": "sha256:abcdef123456"
+                "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
             },
             {
                 "name": "TorrentPlus-Norton-FalsoPositivo.zip",
@@ -140,7 +166,7 @@ fn github_release_falls_back_to_zip_when_no_exe_asset() {
         .expect("parse")
         .expect("newer release");
     assert!(manifest.url.ends_with("TorrentPlus-1.2.0-win64.zip"));
-    assert_eq!(manifest.sha256, "abcdef123456");
+    assert_eq!(manifest.sha256, "3".repeat(64));
 }
 
 #[test]

@@ -37,8 +37,9 @@ pub fn build_aria2_args(
     trackers: &[String],
     parent_pid: u32,
 ) -> Vec<String> {
+    // Sin tope explícito: 200 peers alcanza para saturar y evita miles de sockets.
     let max_peers = if settings.max_conns <= 0 {
-        "0".to_string()
+        "200".to_string()
     } else {
         settings.max_conns.clamp(50, 400).to_string()
     };
@@ -62,10 +63,9 @@ pub fn build_aria2_args(
         ),
         format!("--bt-max-peers={max_peers}"),
         "--bt-request-peer-speed-limit=250M".to_string(),
-        "--socket-recv-buffer-size=1M".to_string(),
         "--bt-max-open-files=512".to_string(),
-        "--bt-tracker-connect-timeout=10".to_string(),
-        "--bt-tracker-timeout=15".to_string(),
+        "--bt-tracker-connect-timeout=5".to_string(),
+        "--bt-tracker-timeout=10".to_string(),
         "--bt-hash-check-seed=false".to_string(),
         "--bt-detach-seed-only=true".to_string(),
         "--bt-enable-lpd=true".to_string(),

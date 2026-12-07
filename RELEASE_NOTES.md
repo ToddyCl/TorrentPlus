@@ -1,32 +1,33 @@
-# Torrent+ 1.2.0
+# Torrent+ 1.2.1
 
-Actualización automática desde GitHub y primera versión con el actualizador integrado.
+Arreglos de seguridad y velocidad detectados en una auditoría interna.
 
 ## Descargar
 
-Archivo: `TorrentPlus-1.2.0-win64.zip`
+Archivo: `TorrentPlus-1.2.1-win64.zip`
 
 1. Extraé el ZIP en una carpeta.
 2. Ejecutá `Torrent+.exe`.
 3. Si SmartScreen avisa, usá **Más información → Ejecutar de todas formas** solo si lo bajaste de este repositorio oficial.
 
-## Novedades de 1.2.0
+Si ya tenés la 1.2.0, no hace falta bajar nada: el botón azul de arriba aparece solo y se actualiza con un clic.
 
-- **Boton de actualizar funcional**: la app consulta las Releases de GitHub al abrir. Si hay una versión nueva muestra el botón arriba a la derecha; al pulsarlo descarga el `.exe`, verifica el SHA-256 publicado por GitHub, reemplaza el ejecutable y se reinicia sola.
-- Si ya estás en la última versión, lo dice en la ventana de actualización.
-- El ejecutable se reemplaza con respaldo: si la copia falla, se restaura el anterior.
-- El modo desarrollador sigue fuera del repositorio y del binario.
+## Arreglos
 
-## Incluye
+- **La carpeta de descargas elegida ya no se pierde** al reiniciar la app.
+- **"Eliminar con archivos" ya no borra la carpeta completa** de un torrent sembrado: solo borra los archivos de ese torrent. Era el único camino real a perder datos.
+- **La actualización exige SHA-256 válido**: si GitHub no publica el hash, no se descarga ni se instala.
+- **Nombre de archivo saneado** al guardar la actualización (no puede escribir fuera de su carpeta).
+- **Si aria2 se cae, la app lo detecta** y el botón de reintentar ahora sí reinicia el motor (antes quedaba "descargando" congelado).
+- **Si falla un reinicio del motor**, queda como error reintentable en vez de inservible hasta cerrar.
+- **Ajustes a prueba de corte**: se guardan de forma atómica y un JSON roto se conserva como `.bad` en vez de perderse.
+- **Versión visible correcta** en las propiedades del `.exe` (antes decía 1.1.0).
 
-- Interfaz Clásica y Beta con fondo de palmeras.
-- Descargas BitTorrent con motor `aria2c` (incluido).
-- Magnet, `.torrent`, enlaces directos.
-- Pausa, reanudación, límites de velocidad, trackers, DHT, PEX.
-- Inspector de archivos, peers y trackers.
-- Test de velocidad y creador de `.torrent`.
-- Persistencia de la cola y reanudación.
-- Sin Electron, Node, Chromium ni telemetría.
+## Velocidad
+
+- Límite de peers por torrent: 200 en vez de "sin límite" (evita miles de conexiones que no suman velocidad).
+- Se quitó el tope fijo de 1 MB del buffer de recepción: Windows vuelve a ajustarlo solo.
+- Trackers muertos se descartan antes (timeout 5/10 s en vez de 10/15).
 
 ## Notas
 

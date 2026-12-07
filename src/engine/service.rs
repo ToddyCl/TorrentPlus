@@ -571,32 +571,28 @@ impl Aria2Service {
         let mut deletion_targets: Vec<String> = Vec::new();
         if delete_files {
             if let Some(ref r) = raw {
-                if !r.dir.is_empty()
-                    && is_strictly_inside(Path::new(&r.dir), Path::new(&download_dir))
-                {
-                    push_unique_target(&mut deletion_targets, &PathBuf::from(&r.dir));
+                // Nunca borrar `dir` completo: al sembrar, aria2 lo fija al padre
+                // y arrastraría archivos de otros torrents.
+                let base_dir = if r.dir.is_empty() {
+                    &download_dir
                 } else {
-                    let base_dir = if r.dir.is_empty() {
-                        &download_dir
-                    } else {
-                        &r.dir
-                    };
-                    if let Some(bt_name) = r
-                        .bittorrent
-                        .as_ref()
-                        .and_then(|bt| bt.info.as_ref())
-                        .map(|info| info.name.as_str())
-                        .filter(|name| !name.is_empty())
-                    {
-                        push_with_aria2_sibling(
-                            &mut deletion_targets,
-                            &PathBuf::from(base_dir).join(bt_name),
-                        );
-                    }
-                    for f in &r.files {
-                        if !f.path.is_empty() && !f.path.starts_with("[METADATA]") {
-                            push_with_aria2_sibling(&mut deletion_targets, Path::new(&f.path));
-                        }
+                    &r.dir
+                };
+                if let Some(bt_name) = r
+                    .bittorrent
+                    .as_ref()
+                    .and_then(|bt| bt.info.as_ref())
+                    .map(|info| info.name.as_str())
+                    .filter(|name| !name.is_empty())
+                {
+                    push_with_aria2_sibling(
+                        &mut deletion_targets,
+                        &PathBuf::from(base_dir).join(bt_name),
+                    );
+                }
+                for f in &r.files {
+                    if !f.path.is_empty() && !f.path.starts_with("[METADATA]") {
+                        push_with_aria2_sibling(&mut deletion_targets, Path::new(&f.path));
                     }
                 }
             }
@@ -635,49 +631,58 @@ impl Aria2Service {
         let _ = fs::create_dir_all(&settings.download_dir);
 
         if needs_restart {
-            let _ = self.client.save_session();
-            let _ = self.save_meta();
-            if let Some(mut old_proc) = self.process.take() {
-                old_proc.stop();
+            // Si el reinicio falla, marcar el motor caído para poder reintentar
+            // en vez de quedar con un proceso muerto y la UI en verde.
+            let restarted: Result<(), EngineError> = (|| {
+                let _ = self.client.save_session();
+                let _ = self.save_meta();
+                if let Some(mut old_proc) = self.process.take() {
+                    old_proc.stop();
+                }
+                let rpc_port = find_free_port()?;
+                let rpc_secret = random_secret();
+                let listen_port = if settings.listen_port == 0 {
+                    find_free_port()?
+                } else {
+                    settings.listen_port
+                };
+                let enabled = self.enabled_trackers();
+                let args = build_aria2_args(
+                    &settings,
+                    &self.config.user_data_dir,
+                    rpc_port,
+                    &rpc_secret,
+                    listen_port,
+                    &enabled,
+                    std::process::id(),
+                );
+                let client = Aria2Client::new(rpc_port, &rpc_secret)?;
+                let process = Aria2Process::start(
+                    &self.config.bin_path,
+                    &args,
+                    client.clone(),
+                    self.config.user_data_dir.join("aria2.pid"),
+                )?;
+                self.client = client;
+                self.process = Some(process);
+                self.listen_port = listen_port;
+                self.config.settings = settings;
+                self.config
+                    .settings
+                    .save(&self.config.user_data_dir.join("settings.json"))?;
+                Ok(())
+            })();
+            if let Err(error) = restarted {
+                self.engine_ready = false;
+                return Err(error);
             }
-            let rpc_port = find_free_port()?;
-            let rpc_secret = random_secret();
-            let listen_port = if settings.listen_port == 0 {
-                find_free_port()?
-            } else {
-                settings.listen_port
-            };
-            let enabled = self.enabled_trackers();
-            let args = build_aria2_args(
-                &settings,
-                &self.config.user_data_dir,
-                rpc_port,
-                &rpc_secret,
-                listen_port,
-                &enabled,
-                std::process::id(),
-            );
-            let client = Aria2Client::new(rpc_port, &rpc_secret)?;
-            let process = Aria2Process::start(
-                &self.config.bin_path,
-                &args,
-                client.clone(),
-                self.config.user_data_dir.join("aria2.pid"),
-            )?;
-            self.client = client;
-            self.process = Some(process);
-            self.listen_port = listen_port;
-            self.config.settings = settings;
-            self.config
-                .settings
-                .save(&self.config.user_data_dir.join("settings.json"))?;
             return Ok(());
         }
 
         let options = json!({
             "dir": settings.download_dir,
             "max-concurrent-downloads": settings.max_concurrent_downloads.to_string(),
-            "bt-max-peers": if settings.max_conns <= 0 { "0".to_string() } else { settings.max_conns.clamp(50, 400).to_string() },
+            "bt-max-peers": if settings.max_conns <= 0 { "200".to_string() } else { settings.max_conns.clamp(50, 400).to_string() },
             "max-overall-download-limit": super::helpers::format_aria2_speed_limit(settings.download_limit_bps),
             "max-overall-upload-limit": super::helpers::format_aria2_speed_limit(settings.upload_limit_bps),
             "bt-tracker": self.enabled_trackers().join(","),

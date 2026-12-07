@@ -14,7 +14,7 @@
 
 1. Entrá a la sección **Releases** de este repositorio (barra lateral derecha).
 2. Descargá el archivo:
-   **`TorrentPlus-1.2.0-win64.zip`**
+   **`TorrentPlus-1.2.1-win64.zip`**
 3. Guardá el ZIP en una carpeta cualquiera.
 4. Clic derecho → **Extraer todo**. No ejecutes el `.exe` desde dentro del ZIP.
 5. Abrí la carpeta extraída y hacé doble clic en:
@@ -123,7 +123,7 @@ Más detalles en [`docs/NORTON-FALSO-POSITIVO.md`](docs/NORTON-FALSO-POSITIVO.md
 
 ## Estado del proyecto
 
-Versión **1.2.0**. Funciona en Windows. Pendientes conocidos:
+Versión **1.2.1**. Funciona en Windows. Pendientes conocidos:
 
 - Firma digital del ejecutable.
 - Pruebas de estrés de 24 h y torrents de 200 GB.
