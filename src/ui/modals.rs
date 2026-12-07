@@ -12,7 +12,7 @@ use image::imageops::FilterType;
 use crate::engine::{EngineCommand, EngineHandle};
 use crate::license::detect_license;
 use crate::paths;
-use crate::updater::{check_for_update, download_and_verify, install_update, is_exe_asset};
+use crate::updater::{check_for_update, install_update, is_exe_asset};
 
 use super::constants::HIGH_SPEED_TEST_TORRENTS;
 use super::icons::IconKind;
@@ -435,11 +435,17 @@ fn render_updater_modal(
                         });
                         if !manifest.notes.is_empty() {
                             ui.add_space(4.0);
-                            ui.label(
-                                RichText::new(&manifest.notes)
-                                    .size(12.0)
-                                    .color(theme.text()),
-                            );
+                            // Notas largas no deben empujar los botones fuera de la ventana.
+                            egui::ScrollArea::vertical()
+                                .max_height(160.0)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(&manifest.notes)
+                                            .size(12.0)
+                                            .color(theme.text()),
+                                    );
+                                });
                         }
                         if !manifest.sha256.trim().is_empty() {
                             ui.label(
@@ -454,16 +460,30 @@ fn render_updater_modal(
 
             if let Some(downloaded) = state.update_downloaded_path.clone() {
                 let is_exe = is_exe_asset(&downloaded.to_string_lossy());
+                if is_exe {
+                    // Un clic en el botón de arriba basta: instala y reinicia solo.
+                    state.update_status =
+                        "Actualización verificada. Reiniciando con la versión nueva...".to_string();
+                    match install_update(&downloaded) {
+                        Ok(_) => {
+                            allow_exit.store(true, Ordering::SeqCst);
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        Err(error) => {
+                            state.update_error = Some(error.to_string());
+                            state.update_status.clear();
+                            // Sin ruta descargada no se reintenta cada frame.
+                            state.update_downloaded_path = None;
+                        }
+                    }
+                    return;
+                }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(if is_exe {
-                            "Actualización descargada y verificada por SHA-256.".to_string()
-                        } else {
-                            format!("Guardado en: {}", downloaded.to_string_lossy())
-                        })
-                        .size(11.5)
-                        .color(theme.green_ink()),
+                        RichText::new(format!("Guardado en: {}", downloaded.to_string_lossy()))
+                            .size(11.5)
+                            .color(theme.green_ink()),
                     );
                     if glass_action_button(
                         ui,
@@ -480,27 +500,6 @@ fn render_updater_modal(
                         }
                     }
                 });
-                if is_exe {
-                    ui.add_space(8.0);
-                    if green_cta_button(ui, theme, IconKind::Update, "Reiniciar y actualizar", 34.0)
-                        .clicked()
-                    {
-                        match install_update(&downloaded) {
-                            Ok(_) => {
-                                allow_exit.store(true, Ordering::SeqCst);
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                            }
-                            Err(error) => state.update_error = Some(error.to_string()),
-                        }
-                    }
-                    ui.label(
-                        RichText::new(
-                            "Se cierra esta ventana, se reemplaza el ejecutable y se abre solo.",
-                        )
-                        .size(11.0)
-                        .color(theme.secondary()),
-                    );
-                }
             }
 
             ui.add_space(14.0);
@@ -560,7 +559,9 @@ fn render_updater_modal(
 
                 if let Some(manifest) = state.update_manifest.clone() {
                     ui.add_enabled_ui(!checking && state.update_downloaded_path.is_none(), |ui| {
-                        let btn_label = if manifest.channel == "github" {
+                        let btn_label = if state.update_error.is_some() {
+                            "Reintentar descarga"
+                        } else if manifest.channel == "github" {
                             "Descargar actualización"
                         } else {
                             "Descargar y verificar"
@@ -577,19 +578,8 @@ fn render_updater_modal(
                         {
                             state.update_error = None;
                             state.update_status = "Descargando actualización...".to_string();
-                            let portable_root =
-                                paths::detect_portable_root().or_else(|| Some(paths::exe_dir()));
-                            let target_dir = paths::default_download_dir(portable_root.as_deref())
-                                .join("Actualizaciones");
-                            let manifest_dl = manifest.clone();
-                            let (tx, rx) = mpsc::channel();
-                            state.download_rx = Some(rx);
-                            thread::spawn(move || {
-                                let _ = tx.send(
-                                    download_and_verify(&manifest_dl, &target_dir)
-                                        .map_err(|e| e.to_string()),
-                                );
-                            });
+                            state.download_rx =
+                                Some(crate::updater::spawn_download(manifest.clone()));
                         }
                     });
                     if manifest.channel == "github"

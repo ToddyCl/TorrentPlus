@@ -1,5 +1,6 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use reqwest::blocking::Client;
@@ -278,6 +279,20 @@ pub fn download_and_verify(
     ));
     std::fs::write(&output, bytes)?;
     Ok(output)
+}
+
+/// Descarga la actualización en segundo plano; el receptor entrega la ruta o el error.
+pub fn spawn_download(manifest: UpdateManifest) -> Receiver<Result<PathBuf, String>> {
+    let (tx, rx) = mpsc::channel();
+    let portable_root =
+        crate::paths::detect_portable_root().or_else(|| Some(crate::paths::exe_dir()));
+    let target_dir =
+        crate::paths::default_download_dir(portable_root.as_deref()).join("Actualizaciones");
+    std::thread::spawn(move || {
+        let _ =
+            tx.send(download_and_verify(&manifest, &target_dir).map_err(|error| error.to_string()));
+    });
+    rx
 }
 
 /// Reemplaza el `.exe` en ejecución. Windows permite renombrar un ejecutable

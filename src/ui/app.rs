@@ -248,9 +248,17 @@ impl TorrentApp {
                 }
                 if top_actions.open_updater_modal {
                     self.state.show_updater_modal = true;
-                    if let Some(upd) = &self.state.available_update {
+                    if let Some(upd) = self.state.available_update.clone() {
                         if self.state.update_manifest.is_none() {
                             self.state.update_manifest = Some(upd.clone());
+                        }
+                        // Un clic = descargar y, al terminar, instalar y reiniciar.
+                        if self.state.download_rx.is_none()
+                            && self.state.update_downloaded_path.is_none()
+                        {
+                            self.state.update_error = None;
+                            self.state.update_status = "Descargando actualización...".to_string();
+                            self.state.download_rx = Some(crate::updater::spawn_download(upd));
                         }
                     }
                 }
