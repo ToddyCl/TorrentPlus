@@ -43,8 +43,8 @@ impl AppSettings {
             download_dir: paths::default_download_dir(portable_root)
                 .to_string_lossy()
                 .into_owned(),
-            max_conns: 0,
-            max_concurrent_downloads: 5,
+            max_conns: 400,
+            max_concurrent_downloads: 12,
             listen_port: 0,
             download_limit_bps: -1,
             upload_limit_bps: -1,

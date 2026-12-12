@@ -70,6 +70,7 @@ pub fn build_aria2_args(
         "--bt-detach-seed-only=true".to_string(),
         "--bt-enable-lpd=true".to_string(),
         "--enable-dht=true".to_string(),
+        "--enable-dht6=true".to_string(),
         "--dht-entry-point=dht.transmissionbt.com:6881".to_string(),
         format!("--dht-file-path={}", dht_path.display()),
         format!("--dht-listen-port={listen_port}"),

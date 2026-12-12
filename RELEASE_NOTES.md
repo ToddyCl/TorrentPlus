@@ -1,30 +1,31 @@
-# Torrent+ 1.2.2
+# Torrent+ 1.3.0
 
-Versión enfocada en los cuelgues que reportaron varios usuarios: la app se quedaba
-trabada, no abría o el diálogo de archivos no aparecía.
+Actualización automática, mejores valores por defecto y más velocidad.
 
 ## Descargar
 
-Archivo: `TorrentPlus-1.2.2-win64.zip`
+Archivo: `TorrentPlus-1.3.0-win64.zip`
 
 1. Extraé el ZIP en una carpeta.
 2. Ejecutá `Torrent+.exe`.
 3. Si SmartScreen avisa, usá **Más información → Ejecutar de todas formas** solo si lo bajaste de este repositorio oficial.
 
-Si ya tenés la 1.2.x, el botón azul de arriba se actualiza solo con un clic.
+Si ya tenés la 1.2.x, no hace falta bajar nada: se actualiza sola al abrir.
 
-## Qué se congelaba y cómo se arregló
+## Novedades
 
-- **Diálogo de archivos sin ventana padre**: podía abrirse detrás de la app y parecer que se colgó. Ahora el diálogo tiene a Torrent+ como dueño y siempre aparece al frente.
-- **Escaneo de licencia en cada frame**: leer la carpeta del ejecutable 60 veces por segundo con el modal abierto causaba tirones. Ahora se hace una sola vez.
-- **Vista previa de imágenes**: una foto grande se decodificaba en el hilo de la interfaz y bloqueaba segundos. Ahora se decodifica aparte y muestra "Cargando...".
-- **Crear `.torrent`**: hashear cientos de GB bloqueaba toda la app varios minutos. Ahora corre en segundo plano y avisa cuando termina.
-- **Probar trackers**: podía bloquear el motor decenas de segundos por un tracker muerto. Ahora los tiempos de espera son cortos.
-- **Motor lento**: cada consulta a aria2 podía esperar 15 s y se encadenaban. Ahora el sondeo corta a los 3 s y un fallo aislado no marca el motor como caído.
-- **Borrar con archivos**: el borrado de miles de archivos y su deduplicación bloqueaban el motor. Ahora usa un índice y borra en segundo plano.
-- **Cerrar a la bandeja**: si el icono de bandeja no se creaba, la ventana no volvía. Ahora, sin bandeja, la X cierra la app.
-- **Segundo doble clic**: la app salía en silencio cuando creía que ya estaba abierta. Ahora, si no puede traer la ventana al frente, avisa con un mensaje.
-- **Arranque en disco de red**: ya no se sondea ni se crea la carpeta de descargas antes de mostrar la ventana.
+### Actualización automática
+Al abrir, la app consulta GitHub y, si hay una versión nueva, la descarga, verifica el SHA-256, se reinicia y se reemplaza sola. Ya no hay que pulsar el botón ni volver a bajar el ZIP.
+
+### Listo para descargar sin configurar nada
+- **400 peers** por torrent por defecto.
+- **12 descargas activas** en paralelo por defecto.
+- Todo sigue siendo configurable en Ajustes.
+
+### Más velocidad
+- **Puerto de escucha fijo**: antes cambiaba en cada arranque, así que era imposible abrirlo en el router. Ahora se elige una vez, se guarda y se mantiene; si está ocupado, busca otro. Con el puerto abierto (TCP y UDP) recibís conexiones entrantes y bajás más rápido en torrents con pocas semillas.
+- **DHT sobre IPv6** activado (más peers si tu conexión tiene IPv6).
+- El test de velocidad ahora recomienda **subida sin límite** y 400 peers. Capar la subida no protege los ACKs y reduce la reciprocidad con otros peers, lo que puede frenar la bajada.
 
 ## Notas
 

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs;
-use std::net::{ToSocketAddrs, UdpSocket};
+use std::net::{TcpListener, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -66,8 +66,30 @@ pub struct Aria2Service {
     shutting_down: bool,
 }
 
+/// Puerto de escucha BT estable: se elige una vez y se guarda, así el usuario
+/// puede reenviarlo en el router y recibir conexiones entrantes. Si el puerto
+/// guardado está ocupado (o choca con el RPC), se busca otro y se persiste.
+fn stable_listen_port(settings: &mut AppSettings, data_dir: &Path, rpc_port: u16) -> u16 {
+    let saved_ok = settings.listen_port != 0
+        && settings.listen_port != rpc_port
+        && TcpListener::bind(("127.0.0.1", settings.listen_port)).is_ok();
+    if saved_ok {
+        return settings.listen_port;
+    }
+    let mut port = find_free_port().unwrap_or(0);
+    for _ in 0..5 {
+        if port != 0 && port != rpc_port {
+            break;
+        }
+        port = find_free_port().unwrap_or(0);
+    }
+    settings.listen_port = port;
+    let _ = settings.save(&data_dir.join("settings.json"));
+    port
+}
+
 impl Aria2Service {
-    pub fn start(config: EngineConfig) -> Result<Self, EngineError> {
+    pub fn start(mut config: EngineConfig) -> Result<Self, EngineError> {
         fs::create_dir_all(&config.user_data_dir)?;
         fs::create_dir_all(config.user_data_dir.join("torrents-cache"))?;
         fs::create_dir_all(&config.settings.download_dir)?;
@@ -82,11 +104,7 @@ impl Aria2Service {
             .collect::<Vec<_>>();
         let rpc_port = find_free_port()?;
         let rpc_secret = random_secret();
-        let listen_port = if config.settings.listen_port == 0 {
-            find_free_port()?
-        } else {
-            config.settings.listen_port
-        };
+        let listen_port = stable_listen_port(&mut config.settings, &config.user_data_dir, rpc_port);
         let args = build_aria2_args(
             &config.settings,
             &config.user_data_dir,
@@ -643,11 +661,8 @@ impl Aria2Service {
                 }
                 let rpc_port = find_free_port()?;
                 let rpc_secret = random_secret();
-                let listen_port = if settings.listen_port == 0 {
-                    find_free_port()?
-                } else {
-                    settings.listen_port
-                };
+                let listen_port =
+                    stable_listen_port(&mut settings, &self.config.user_data_dir, rpc_port);
                 let enabled = self.enabled_trackers();
                 let args = build_aria2_args(
                     &settings,

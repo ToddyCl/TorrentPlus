@@ -14,7 +14,7 @@
 
 1. Entrá a la sección **Releases** de este repositorio (barra lateral derecha).
 2. Descargá el archivo:
-   **`TorrentPlus-1.2.3-win64.zip`**
+   **`TorrentPlus-1.3.0-win64.zip`**
 3. Guardá el ZIP en una carpeta cualquiera.
 4. Clic derecho → **Extraer todo**. No ejecutes el `.exe` desde dentro del ZIP.
 5. Abrí la carpeta extraída y hacé doble clic en:
@@ -60,7 +60,9 @@ El resultado tiene que coincidir con el hash publicado en la Release y en `SHA25
 - Persistencia de la cola y reanudación al abrir.
 - Tema oscuro y claro.
 - Una sola instancia: si ya está abierta, la enfoca.
-- **Actualización automática** desde GitHub Releases: avisa cuando hay versión nueva, descarga, verifica el SHA-256, se reinicia y se reemplaza sola.
+- **Actualización automática** desde GitHub Releases: al abrir, si hay versión nueva la descarga, verifica el SHA-256, se reinicia y se reemplaza sola, sin tocar nada.
+- **400 peers y 12 descargas activas** por defecto, sin configurar nada.
+- **Puerto de escucha estable** (se guarda entre sesiones) para poder abrirlo en el router y recibir conexiones entrantes.
 
 Motor: `aria2c.exe` controlado por Rust vía JSON-RPC local.
 Interfaz: `egui`/`eframe` con renderer OpenGL. Sin Chromium, Electron ni Node.
@@ -123,7 +125,7 @@ Más detalles en [`docs/NORTON-FALSO-POSITIVO.md`](docs/NORTON-FALSO-POSITIVO.md
 
 ## Estado del proyecto
 
-Versión **1.2.2**. Funciona en Windows. Pendientes conocidos:
+Versión **1.3.0**. Funciona en Windows. Pendientes conocidos:
 
 - Firma digital del ejecutable.
 - Pruebas de estrés de 24 h y torrents de 200 GB.

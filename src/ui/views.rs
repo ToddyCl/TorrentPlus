@@ -992,18 +992,10 @@ fn render_speedtest_view(
 
     if let Some(Ok(result)) = engine.speedtest_result() {
         ui.add_space(12.0);
-        let rec_conns = if result.download_mbps >= 300.0 {
-            400
-        } else if result.download_mbps >= 80.0 {
-            250
-        } else {
-            150
-        };
-        let rec_ul_bps = if result.upload_mbps > 4.0 {
-            ((result.upload_mbps * 0.70) * 125_000.0) as i64
-        } else {
-            0
-        };
+        let rec_conns = 400;
+        // Capar la subida no protege los ACKs: limita el payload BT y reduce la
+        // reciprocidad (menos descarga). Se recomienda sin límite.
+        let rec_ul_bps = 0i64;
 
         card_frame(ui, theme, |ui| {
             ui.horizontal(|ui| {
@@ -1011,8 +1003,7 @@ fn render_speedtest_view(
                     ui.label(RichText::new("Ajuste recomendado según tu conexión").size(13.5).strong().color(theme.green_ink()));
                     ui.label(
                         RichText::new(format!(
-                            "Sugerencia: {rec_conns} peers globales y tope de subida {} (70% de {:.1} Mbps para proteger ACKs de bajada).",
-                            format::speed_limit(rec_ul_bps),
+                            "Sugerencia: 400 peers globales y subida sin límite ({:.1} Mbps de subida medidos).",
                             result.upload_mbps
                         ))
                         .size(12.0)

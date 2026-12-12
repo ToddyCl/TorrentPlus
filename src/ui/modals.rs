@@ -25,11 +25,17 @@ pub fn poll_background_modals(state: &mut UiState) {
     if let Some(rx) = &state.auto_update_rx {
         if let Ok(maybe_manifest) = rx.try_recv() {
             if let Some(manifest) = maybe_manifest {
-                state.update_status =
-                    format!("Nueva versión disponible en GitHub: {}", manifest.version);
                 state.available_update = Some(manifest.clone());
                 if state.update_manifest.is_none() {
-                    state.update_manifest = Some(manifest);
+                    state.update_manifest = Some(manifest.clone());
+                }
+                // Desde 1.3.0 la actualización es automática: descarga, verifica
+                // e instala sin que el usuario tenga que pulsar nada.
+                if state.download_rx.is_none() && state.update_downloaded_path.is_none() {
+                    state.show_updater_modal = true;
+                    state.update_error = None;
+                    state.update_status = format!("Actualizando a {}...", manifest.version);
+                    state.download_rx = Some(crate::updater::spawn_download(manifest));
                 }
             } else if state.update_status.is_empty() {
                 state.update_status = format!(
