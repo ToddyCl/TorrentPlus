@@ -83,7 +83,7 @@ impl TorrentApp {
         let theme = Theme::from_str(&settings.theme);
         theme::apply_theme(&cc.egui_ctx, theme);
 
-        let bin_path = resolve_resource("aria2c.exe");
+        let bin_path = crate::engine::ensure_binary(resolve_resource("aria2c.exe"), &data_dir);
         let engine = EngineHandle::start(EngineConfig {
             bin_path,
             user_data_dir: data_dir.clone(),

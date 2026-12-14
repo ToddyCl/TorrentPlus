@@ -43,7 +43,7 @@ El resultado tiene que coincidir con el hash publicado en la Release y en `SHA25
 - Windows 10 u 11, 64 bits.
 - ~150 MB de RAM libre.
 - Conexión a Internet.
-- No requiere instalar nada más: la carpeta ya incluye `aria2c.exe`.
+- No requiere instalar nada más: `aria2c.exe` va **dentro** de `Torrent+.exe` y se extrae solo la primera vez.
 
 ---
 
@@ -98,7 +98,8 @@ cargo build --release
 cargo test
 ```
 
-El `.exe` queda en `target\release\torrent-plus.exe`. Para que funcione, copialo junto a la carpeta `resources\`.
+El `.exe` queda en `target\release\torrent-plus.exe` y ya funciona solo, sin carpeta `resources\`
+(`aria2c.exe` va embebido y se extrae a `%APPDATA%\TorrentPlus\bin`).
 
 Para generar una licencia (solo el dueño de la clave privada):
 

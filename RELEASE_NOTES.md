@@ -1,35 +1,32 @@
-# Torrent+ 1.3.0
+# Torrent+ 1.3.1
 
-Actualización automática, mejores valores por defecto y más velocidad.
+Un solo archivo: `Torrent+.exe` ya no necesita la carpeta `resources`.
 
 ## Descargar
 
-Archivo: `TorrentPlus-1.3.0-win64.zip`
+Archivo: `TorrentPlus-1.3.1-win64.zip` (o el `Torrent+.exe` suelto)
 
 1. Extraé el ZIP en una carpeta.
 2. Ejecutá `Torrent+.exe`.
 3. Si SmartScreen avisa, usá **Más información → Ejecutar de todas formas** solo si lo bajaste de este repositorio oficial.
 
-Si ya tenés la 1.2.x, no hace falta bajar nada: se actualiza sola al abrir.
+Si ya tenés la 1.3.0, no hace falta bajar nada: se actualiza sola al abrir.
 
 ## Novedades
 
-### Actualización automática
-Al abrir, la app consulta GitHub y, si hay una versión nueva, la descarga, verifica el SHA-256, se reinicia y se reemplaza sola. Ya no hay que pulsar el botón ni volver a bajar el ZIP.
+### aria2c va dentro del ejecutable
+- `aria2c.exe` ahora está embebido en `Torrent+.exe` y se extrae a `%APPDATA%\TorrentPlus\bin` la primera vez que abrís la app.
+- Podés copiar **solo** `Torrent+.exe` a otra PC o carpeta y funciona igual.
+- Si el archivo extraído se borra o queda a medias, se vuelve a escribir solo al abrir.
+- Si existe `resources\aria2c.exe` al lado del `.exe` (instalaciones viejas), se sigue usando ese.
 
-### Listo para descargar sin configurar nada
-- **400 peers** por torrent por defecto.
-- **12 descargas activas** en paralelo por defecto.
-- Todo sigue siendo configurable en Ajustes.
-
-### Más velocidad
-- **Puerto de escucha fijo**: antes cambiaba en cada arranque, así que era imposible abrirlo en el router. Ahora se elige una vez, se guarda y se mantiene; si está ocupado, busca otro. Con el puerto abierto (TCP y UDP) recibís conexiones entrantes y bajás más rápido en torrents con pocas semillas.
-- **DHT sobre IPv6** activado (más peers si tu conexión tiene IPv6).
-- El test de velocidad ahora recomienda **subida sin límite** y 400 peers. Capar la subida no protege los ACKs y reduce la reciprocidad con otros peers, lo que puede frenar la bajada.
+### Actualizaciones más simples
+- El actualizador ya prefería el `.exe` suelto; ahora ese único archivo trae todo, así que actualizar no deja nada pendiente.
 
 ## Notas
 
 - El ejecutable **no está firmado digitalmente**. Por eso Windows y algunos antivirus pueden mostrar advertencias en la primera ejecución.
+- La extracción de `aria2c.exe` desde el propio `.exe` puede parecer sospechosa a antivirus heurísticos. Es la misma `aria2c` oficial de siempre, solo que guardada dentro del ejecutable. Si tu antivirus la bloquea, agregá una exclusión para `%APPDATA%\TorrentPlus`.
 - No desactives tu antivirus. Si lo detecta, reportá el falso positivo con el hash del archivo.
 - El modo desarrollador no está incluido. Las licencias Beta/Dev son tokens firmados y solo las genera el dueño de la clave privada.
 - Requiere Windows 10/11 de 64 bits.

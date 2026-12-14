@@ -164,7 +164,7 @@ pub fn render_torrents_panel(
                                                 .color(theme.text()),
                                         );
                                         ui.label(
-                                            RichText::new("Ejecuta Torrent+.exe desde su carpeta completa con resources\\aria2c.exe (extrae release\\Torrent+-portable.zip; Torrent+-Norton-FalsoPositivo.zip solo contiene el .exe para reportar a Norton).")
+                                            RichText::new("No se pudo preparar aria2c. Revisá que el antivirus no lo haya bloqueado y tocá \"Reintentar motor\".")
                                                 .size(11.5)
                                                 .color(theme.secondary()),
                                         );

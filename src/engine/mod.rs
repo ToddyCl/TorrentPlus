@@ -7,7 +7,7 @@ pub mod service;
 pub mod speedtest;
 pub mod types;
 
-pub use aria2::{Aria2Client, Aria2Process, build_aria2_args};
+pub use aria2::{Aria2Client, Aria2Process, build_aria2_args, ensure_binary};
 pub use create_torrent::{
     CreateTorrentOptions, CreateTorrentResult, TorrentMetadata, create_torrent, parse_torrent,
 };
