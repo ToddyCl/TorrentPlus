@@ -15,8 +15,17 @@
 ### Instalador (un clic)
 
 Descargá [`instalador.cmd`](instalador.cmd), guardalo en una carpeta y hacé doble clic.
-Baja la última versión desde las Releases, verifica el **SHA-256** contra GitHub y abre la app.
+Al abrirlo pregunta **"¿Tienes aria2c?"** con dos botones: **Instalar** baja el `aria2c` oficial
+(1.37.0, verificado por SHA-256) a `resources\`; **Ya lo tengo** lo saltea.
+Después baja la última versión de Torrent+, verifica su **SHA-256** contra GitHub y abre la app.
 Se instala en `%LOCALAPPDATA%\TorrentPlus`.
+
+Instalación sin ventana (opcional, para scripts):
+
+```cmd
+set TP_CHOICE=install
+instalador.cmd
+```
 
 ### Manual
 
