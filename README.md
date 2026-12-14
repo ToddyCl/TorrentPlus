@@ -12,6 +12,14 @@
 
 ## Descargar
 
+### Instalador (un clic)
+
+Descargá [`instalador.cmd`](instalador.cmd), guardalo en una carpeta y hacé doble clic.
+Baja la última versión desde las Releases, verifica el **SHA-256** contra GitHub y abre la app.
+Se instala en `%LOCALAPPDATA%\TorrentPlus`.
+
+### Manual
+
 1. Entrá a la sección **Releases** de este repositorio (barra lateral derecha).
 2. Descargá el archivo:
    **`TorrentPlus-1.3.0-win64.zip`**
