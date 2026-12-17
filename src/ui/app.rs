@@ -26,6 +26,11 @@ use super::widgets::{glass_action_button, show_glass_pane};
 const EMBEDDED_ICON_PNG: &[u8] = include_bytes!("../../resources/icon.png");
 
 pub fn run() -> eframe::Result {
+    let bin_path = crate::engine::prepare_binary(
+        resolve_resource("aria2c.exe"),
+        &paths::exe_dir(),
+        &paths::app_data_dir(),
+    );
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1240.0, 750.0])
         .with_min_inner_size([940.0, 580.0])
@@ -41,7 +46,7 @@ pub fn run() -> eframe::Result {
     eframe::run_native(
         "Torrent+",
         options,
-        Box::new(|cc| Ok(Box::new(TorrentApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(TorrentApp::new(cc, bin_path)))),
     )
 }
 
@@ -59,7 +64,7 @@ pub struct TorrentApp {
 }
 
 impl TorrentApp {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, bin_path: PathBuf) -> Self {
         super::opener::remember_parent(cc);
         let portable_root = paths::detect_portable_root().or_else(|| Some(paths::exe_dir()));
         let data_dir = paths::app_data_dir();
@@ -83,7 +88,6 @@ impl TorrentApp {
         let theme = Theme::from_str(&settings.theme);
         theme::apply_theme(&cc.egui_ctx, theme);
 
-        let bin_path = crate::engine::ensure_binary(resolve_resource("aria2c.exe"), &data_dir);
         let engine = EngineHandle::start(EngineConfig {
             bin_path,
             user_data_dir: data_dir.clone(),

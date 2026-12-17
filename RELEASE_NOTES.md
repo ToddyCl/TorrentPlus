@@ -1,3 +1,9 @@
+# Torrent+ 1.3.2
+
+- Al abrir, Torrent+ reutiliza aria2c si ya está disponible.
+- Si falta, ofrece descargar la versión oficial, verifica el SHA-256 del ZIP y guarda el motor en `%APPDATA%\TorrentPlus\bin`.
+- Si se omite la descarga, Torrent+ abre y vuelve a ofrecerla la próxima vez.
+
 # Torrent+ 1.3.1
 
 Un solo archivo: `Torrent+.exe` ya no necesita la carpeta `resources`.

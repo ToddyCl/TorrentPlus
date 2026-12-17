@@ -15,27 +15,26 @@
 ### Instalador (un clic)
 
 Descargá [`instalador.cmd`](instalador.cmd), guardalo en una carpeta y hacé doble clic.
-Al abrirlo pregunta **"¿Tienes aria2c?"** con dos botones: **Instalar** baja el `aria2c` oficial
-(1.37.0, verificado por SHA-256) a `resources\`; **Ya lo tengo** lo saltea.
-Después baja la última versión de Torrent+, verifica su **SHA-256** contra GitHub y abre la app.
-Se instala en `%LOCALAPPDATA%\TorrentPlus`.
+El instalador descarga la última versión de Torrent+ en `%LOCALAPPDATA%\TorrentPlus`,
+verifica su **SHA-256** contra GitHub y abre la app.
 
-Instalación sin ventana (opcional, para scripts):
+Para autorizar de antemano la descarga de aria2 en una instalación por script:
 
 ```cmd
 set TP_CHOICE=install
 instalador.cmd
 ```
 
+Usá `TP_CHOICE=skip` para omitir la descarga durante esa ejecución.
+
 ### Manual
 
 1. Entrá a la sección **Releases** de este repositorio (barra lateral derecha).
 2. Descargá el archivo:
-   **`TorrentPlus-1.3.0-win64.zip`**
-3. Guardá el ZIP en una carpeta cualquiera.
-4. Clic derecho → **Extraer todo**. No ejecutes el `.exe` desde dentro del ZIP.
-5. Abrí la carpeta extraída y hacé doble clic en:
-   **`Torrent+.exe`**
+   **`TorrentPlus-1.3.2-win64.zip`** o el ejecutable de la misma versión.
+3. Guardá el archivo en una carpeta cualquiera.
+4. Si descargaste el ZIP, hacé clic derecho y elegí **Extraer todo**.
+5. Hacé doble clic en el ejecutable.
 6. Si Windows muestra **"Windows protegió tu PC"**:
    - Clic en **Más información**.
    - Clic en **Ejecutar de todas formas** (solo si descargaste el archivo desde este repositorio oficial).
@@ -60,7 +59,11 @@ El resultado tiene que coincidir con el hash publicado en la Release y en `SHA25
 - Windows 10 u 11, 64 bits.
 - ~150 MB de RAM libre.
 - Conexión a Internet.
-- No requiere instalar nada más: `aria2c.exe` va **dentro** de `Torrent+.exe` y se extrae solo la primera vez.
+- Torrent+ usa el `aria2c.exe` que ya tengas: en `resources\`, junto al `.exe`, en `%APPDATA%\TorrentPlus\bin`,
+  en Descargas, en `%LOCALAPPDATA%\TorrentPlus` (o su `resources\`) o en el `PATH`. Si lo encuentra, no pregunta nada.
+  Si falta, pregunta al abrir si querés descargar la versión oficial de aria2 (1.37.0).
+  Si aceptás, verifica el ZIP por SHA-256 y guarda el motor en `%APPDATA%\TorrentPlus\bin`, sin permisos de administrador.
+  Si elegís **No**, podés abrir la app y volver a decidir la próxima vez. Las descargas requieren el motor.
 
 ---
 
@@ -115,8 +118,8 @@ cargo build --release
 cargo test
 ```
 
-El `.exe` queda en `target\release\torrent-plus.exe` y ya funciona solo, sin carpeta `resources\`
-(`aria2c.exe` va embebido y se extrae a `%APPDATA%\TorrentPlus\bin`).
+El `.exe` queda en `target\release\torrent-plus.exe`. Para probar la descarga opcional en una
+instalación limpia, ejecutalo desde una carpeta fuera del repositorio en una cuenta sin aria2 instalado.
 
 Para generar una licencia (solo el dueño de la clave privada):
 

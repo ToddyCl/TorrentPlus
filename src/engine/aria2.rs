@@ -16,25 +16,6 @@ use crate::config::AppSettings;
 use super::helpers::format_aria2_speed_limit;
 use super::types::EngineError;
 
-// aria2c va dentro del .exe: un solo archivo basta para funcionar, sin carpeta resources.
-const EMBEDDED_BINARY: &[u8] = include_bytes!("../../resources/aria2c.exe");
-
-/// Usa `resources\aria2c.exe` si existe; si no, extrae el embebido en `cache_dir\bin`.
-pub fn ensure_binary(candidate: PathBuf, cache_dir: &Path) -> PathBuf {
-    if candidate.exists() {
-        return candidate;
-    }
-    let dest = cache_dir.join("bin").join("aria2c.exe");
-    let intact = std::fs::metadata(&dest).is_ok_and(|m| m.len() == EMBEDDED_BINARY.len() as u64);
-    if !intact {
-        if let Some(dir) = dest.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(&dest, EMBEDDED_BINARY);
-    }
-    dest
-}
-
 pub fn find_free_port() -> io::Result<u16> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     Ok(listener.local_addr()?.port())
@@ -255,7 +236,7 @@ impl Aria2Process {
         client: Aria2Client,
         pid_path: PathBuf,
     ) -> Result<Self, EngineError> {
-        if !bin_path.exists() {
+        if !bin_path.is_file() {
             return Err(EngineError::NotReady(format!(
                 "No se encontró aria2c en {}",
                 bin_path.display()
@@ -319,34 +300,5 @@ impl Aria2Process {
 impl Drop for Aria2Process {
     fn drop(&mut self) {
         self.stop();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extracts_embedded_binary_when_missing_or_truncated() {
-        let temp = tempfile::TempDir::new().expect("temp");
-        let missing = temp.path().join("resources").join("aria2c.exe");
-        let cache = temp.path().join("cache");
-
-        let bin = ensure_binary(missing, &cache);
-        assert_eq!(bin, cache.join("bin").join("aria2c.exe"));
-        assert_eq!(std::fs::metadata(&bin).unwrap().len(), EMBEDDED_BINARY.len() as u64);
-
-        std::fs::write(&bin, b"truncado").expect("truncate");
-        ensure_binary(temp.path().join("nope.exe"), &cache);
-        assert_eq!(std::fs::metadata(&bin).unwrap().len(), EMBEDDED_BINARY.len() as u64);
-    }
-
-    #[test]
-    fn keeps_binary_that_sits_next_to_the_exe() {
-        let temp = tempfile::TempDir::new().expect("temp");
-        let existing = temp.path().join("aria2c.exe");
-        std::fs::write(&existing, b"stub").expect("write");
-
-        assert_eq!(ensure_binary(existing.clone(), temp.path()), existing);
     }
 }

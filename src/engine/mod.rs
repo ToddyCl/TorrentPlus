@@ -1,4 +1,5 @@
 pub mod aria2;
+mod aria2_setup;
 pub mod create_torrent;
 pub mod handle;
 pub mod helpers;
@@ -7,7 +8,8 @@ pub mod service;
 pub mod speedtest;
 pub mod types;
 
-pub use aria2::{Aria2Client, Aria2Process, build_aria2_args, ensure_binary};
+pub use aria2::{Aria2Client, Aria2Process, build_aria2_args};
+pub(crate) use aria2_setup::prepare_binary;
 pub use create_torrent::{
     CreateTorrentOptions, CreateTorrentResult, TorrentMetadata, create_torrent, parse_torrent,
 };
