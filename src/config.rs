@@ -6,6 +6,9 @@ use serde_json::json;
 
 use crate::paths;
 
+/// Piso de descargas simultáneas; hacia arriba el único tope es la PC.
+pub const MIN_CONCURRENT_DOWNLOADS: i32 = 30;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TrackerSetting {
     pub url: String,
@@ -44,7 +47,7 @@ impl AppSettings {
                 .to_string_lossy()
                 .into_owned(),
             max_conns: 400,
-            max_concurrent_downloads: 12,
+            max_concurrent_downloads: MIN_CONCURRENT_DOWNLOADS,
             listen_port: 0,
             download_limit_bps: -1,
             upload_limit_bps: -1,
@@ -105,7 +108,9 @@ impl AppSettings {
         } else {
             self.max_conns.clamp(50, 400)
         };
-        self.max_concurrent_downloads = self.max_concurrent_downloads.clamp(1, 16);
+        self.max_concurrent_downloads = self
+            .max_concurrent_downloads
+            .max(MIN_CONCURRENT_DOWNLOADS);
         if !(1024..=65535).contains(&self.listen_port) || (6881..=6999).contains(&self.listen_port)
         {
             self.listen_port = 0;
@@ -213,7 +218,7 @@ mod tests {
 
         let loaded = AppSettings::load(&path, None, None);
         assert_eq!(loaded.download_dir, chosen.to_string_lossy());
-        assert_eq!(loaded.max_concurrent_downloads, 7);
+        assert_eq!(loaded.max_concurrent_downloads, MIN_CONCURRENT_DOWNLOADS);
     }
 
     #[test]
@@ -251,9 +256,15 @@ mod tests {
 
         let loaded = AppSettings::load(&path, Some(dir.path()), None);
         assert_eq!(loaded.max_conns, 400);
-        assert_eq!(loaded.max_concurrent_downloads, 1);
+        assert_eq!(loaded.max_concurrent_downloads, MIN_CONCURRENT_DOWNLOADS);
         assert_eq!(loaded.listen_port, 0);
         assert_eq!(loaded.theme, "dark");
+        settings.max_concurrent_downloads = 29;
+        settings.normalize(None, None);
+        assert_eq!(settings.max_concurrent_downloads, MIN_CONCURRENT_DOWNLOADS);
+        settings.max_concurrent_downloads = 500;
+        settings.normalize(None, None);
+        assert_eq!(settings.max_concurrent_downloads, 500);
     }
 
     #[test]

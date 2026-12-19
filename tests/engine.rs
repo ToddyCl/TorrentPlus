@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tempfile::TempDir;
-use torrent_plus::config::AppSettings;
+use torrent_plus::config::{AppSettings, MIN_CONCURRENT_DOWNLOADS as MIN};
 use torrent_plus::engine::{
     Aria2Service, EngineConfig, RawAria2Item, RawAria2Peer, TorrentMeta, TorrentStatus,
     build_aria2_args, decode_hex_bitfield, extract_info_hash, get_display_name_from_input,
@@ -85,7 +85,7 @@ fn aria2_args_keep_native_speed_tuning() {
     assert!(joined.contains("--stop-with-process=1234"));
     assert!(joined.contains("--bt-tracker=udp://tracker.example:1337"));
     assert!(joined.contains("--rpc-secret=secret"));
-    // Nuevo default: 400 peers (y 12 descargas activas), sin configurar nada.
+    assert!(args.iter().any(|arg| arg == &format!("--max-concurrent-downloads={MIN}")));
     assert!(joined.contains("--bt-max-peers=400"));
     assert!(!joined.contains("--socket-recv-buffer-size"));
 }
@@ -146,6 +146,12 @@ fn maps_paused_error_metadata_seeding_and_completed_states() {
     );
     assert_eq!(map_aria2_status(&metadata), TorrentStatus::Metadata);
 
+    let waiting = raw(json!({
+        "gid": "w", "status": "waiting", "totalLength": "0",
+        "files": [{"path": "[METADATA]pending"}]
+    }));
+    assert_eq!(map_aria2_status(&waiting), TorrentStatus::Queued);
+
     let seeding = raw(
         json!({"gid":"s", "status":"active", "seeder":"true", "totalLength":"100", "completedLength":"100", "files":[]}),
     );
@@ -187,6 +193,50 @@ fn serve_file(bytes: &'static [u8]) -> (String, Arc<AtomicBool>) {
         }
     });
     (url, stop)
+}
+
+#[test]
+fn real_engine_runs_thirty_at_once_and_expands_queue_without_restart() {
+    let root = TempDir::new().expect("temp root");
+    // Keep the requests pending locally so no job finishes during the assertions.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("local server");
+    let address = listener.local_addr().unwrap();
+    let mut service = Aria2Service::start(test_config(root.path())).expect("start aria2");
+    for index in 0..31 {
+        service
+            .add_magnet_or_url(&format!("http://{address}/{index}.bin"))
+            .expect("queue download");
+    }
+
+    let wait_for_active = |expected: u64, service: &mut Aria2Service| {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        loop {
+            let snapshot = service.refresh_snapshot().expect("snapshot");
+            let queued = snapshot
+                .torrents
+                .iter()
+                .filter(|item| item.status == TorrentStatus::Queued)
+                .count();
+            if snapshot.metrics.active_count == expected && queued == 31 - expected as usize {
+                assert_eq!(snapshot.metrics.downloading_count, expected);
+                return snapshot;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "active={}, queued={queued}",
+                snapshot.metrics.active_count
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let mut settings = wait_for_active(30, &mut service).settings;
+    settings.max_concurrent_downloads = 40;
+    service.update_settings(settings).expect("apply live limit");
+    let snapshot = wait_for_active(31, &mut service);
+    assert_eq!(snapshot.settings.max_concurrent_downloads, 40);
+    let saved = AppSettings::load(&root.path().join("data/settings.json"), None, None);
+    assert_eq!(saved.max_concurrent_downloads, 40);
+    service.shutdown();
 }
 
 #[test]

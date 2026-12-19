@@ -31,7 +31,7 @@ Usá `TP_CHOICE=skip` para omitir la descarga durante esa ejecución.
 
 1. Entrá a la sección **Releases** de este repositorio (barra lateral derecha).
 2. Descargá el archivo:
-   **`TorrentPlus-1.3.2-win64.zip`** o el ejecutable de la misma versión.
+   **`TorrentPlus-1.3.3-win64.zip`** o el ejecutable de la misma versión.
 3. Guardá el archivo en una carpeta cualquiera.
 4. Si descargaste el ZIP, hacé clic derecho y elegí **Extraer todo**.
 5. Hacé doble clic en el ejecutable.
@@ -59,6 +59,7 @@ El resultado tiene que coincidir con el hash publicado en la Release y en `SHA25
 - Windows 10 u 11, 64 bits.
 - ~150 MB de RAM libre.
 - Conexión a Internet.
+- La primera vez, Torrent+ pide permiso de administrador para permitir en el firewall de Windows las conexiones entrantes de aria2c; sin eso descarga más lento. Si rechazás el aviso, no vuelve a preguntar.
 - Torrent+ usa el `aria2c.exe` que ya tengas: en `resources\`, junto al `.exe`, en `%APPDATA%\TorrentPlus\bin`,
   en Descargas, en `%LOCALAPPDATA%\TorrentPlus` (o su `resources\`) o en el `PATH`. Si lo encuentra, no pregunta nada.
   Si falta, pregunta al abrir si querés descargar la versión oficial de aria2 (1.37.0).
@@ -81,7 +82,7 @@ El resultado tiene que coincidir con el hash publicado en la Release y en `SHA25
 - Tema oscuro y claro.
 - Una sola instancia: si ya está abierta, la enfoca.
 - **Actualización automática** desde GitHub Releases: al abrir, si hay versión nueva la descarga, verifica el SHA-256, se reinicia y se reemplaza sola, sin tocar nada.
-- **400 peers y 12 descargas activas** por defecto, sin configurar nada.
+- **30 descargas simultáneas como mínimo**, sin tope: en **Velocidad Máxima** podés subir el valor todo lo que quieras y guardarlo con el motor en marcha. El único límite real es lo que aguanta tu PC y tu conexión.
 - **Puerto de escucha estable** (se guarda entre sesiones) para poder abrirlo en el router y recibir conexiones entrantes.
 
 Motor: `aria2c.exe` controlado por Rust vía JSON-RPC local.

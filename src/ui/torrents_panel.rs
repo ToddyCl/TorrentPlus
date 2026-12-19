@@ -39,7 +39,7 @@ pub fn render_torrents_panel(
     };
 
     let q = normalize_es_text(&state.queue_search);
-    let mut filtered: Vec<TorrentItem> = snapshot
+    let mut filtered: Vec<&TorrentItem> = snapshot
         .torrents
         .iter()
         .filter(|t| matches_filter(t, state.filter))
@@ -48,7 +48,6 @@ pub fn render_torrents_panel(
                 || normalize_es_text(&t.name).contains(&q)
                 || t.info_hash.to_lowercase().contains(&q)
         })
-        .cloned()
         .collect();
 
     if state.sort_key != SortKey::Queue || !state.sort_asc {
@@ -393,7 +392,7 @@ pub fn render_torrents_panel(
                     .inner_margin(Margin::same(10))
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
-                        for item in &filtered {
+                        for item in filtered {
                             render_torrent_row(
                                 ui,
                                 theme,

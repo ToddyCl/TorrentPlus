@@ -45,10 +45,13 @@ pub struct EngineNotice {
     pub message: String,
 }
 
+// Cada repintado comparte los datos del último sondeo sin copiar archivos y peers.
+type SharedState = Arc<RwLock<Arc<DesktopStateSnapshot>>>;
+
 #[derive(Clone)]
 pub struct EngineHandle {
     tx: Sender<EngineCommand>,
-    state: Arc<RwLock<DesktopStateSnapshot>>,
+    state: SharedState,
     notices: Arc<RwLock<Vec<EngineNotice>>>,
     speedtest: Arc<RwLock<Option<Result<SpeedtestResult, String>>>>,
     speedtest_progress: Arc<RwLock<SpeedtestProgress>>,
@@ -60,10 +63,10 @@ pub struct EngineHandle {
 impl EngineHandle {
     pub fn start(config: EngineConfig) -> Self {
         let (tx, rx) = mpsc::channel();
-        let state = Arc::new(RwLock::new(DesktopStateSnapshot {
+        let state = Arc::new(RwLock::new(Arc::new(DesktopStateSnapshot {
             settings: config.settings.clone(),
             ..Default::default()
-        }));
+        })));
         let notices = Arc::new(RwLock::new(Vec::new()));
         let speedtest = Arc::new(RwLock::new(None));
         let speedtest_progress = Arc::new(RwLock::new(SpeedtestProgress::default()));
@@ -125,6 +128,10 @@ impl EngineHandle {
     }
 
     pub fn snapshot(&self) -> DesktopStateSnapshot {
+        self.shared_snapshot().as_ref().clone()
+    }
+
+    pub(crate) fn shared_snapshot(&self) -> Arc<DesktopStateSnapshot> {
         self.state.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
@@ -158,7 +165,14 @@ fn push_error(notices: &Arc<RwLock<Vec<EngineNotice>>>, error: &EngineError) {
     push_notice(notices, true, error.to_string());
 }
 
-fn not_ready_err(state: &Arc<RwLock<DesktopStateSnapshot>>) -> EngineError {
+fn set_engine_status(state: &SharedState, error: Option<String>) {
+    let mut guard = state.write().unwrap_or_else(|e| e.into_inner());
+    let snapshot = Arc::make_mut(&mut guard);
+    snapshot.engine_ready = error.is_none();
+    snapshot.engine_error = error;
+}
+
+fn not_ready_err(state: &SharedState) -> EngineError {
     let detail = state
         .read()
         .expect("engine state")
@@ -172,7 +186,7 @@ fn not_ready_err(state: &Arc<RwLock<DesktopStateSnapshot>>) -> EngineError {
 fn engine_thread(
     mut config: EngineConfig,
     rx: Receiver<EngineCommand>,
-    state: Arc<RwLock<DesktopStateSnapshot>>,
+    state: SharedState,
     notices: Arc<RwLock<Vec<EngineNotice>>>,
     speedtest: Arc<RwLock<Option<Result<SpeedtestResult, String>>>>,
     speedtest_progress: Arc<RwLock<SpeedtestProgress>>,
@@ -184,16 +198,12 @@ fn engine_thread(
         Ok(service) => {
             // Marcar listo antes del primer refresco: si no, la UI cree que el
             // motor está caído durante el primer segundo.
-            let mut guard = state.write().unwrap_or_else(|e| e.into_inner());
-            guard.engine_ready = true;
-            guard.engine_error = None;
+            set_engine_status(&state, None);
             Some(service)
         }
         Err(error) => {
             push_error(&notices, &error);
-            let mut guard = state.write().unwrap_or_else(|e| e.into_inner());
-            guard.engine_ready = false;
-            guard.engine_error = Some(error.to_string());
+            set_engine_status(&state, Some(error.to_string()));
             None
         }
     };
@@ -284,8 +294,8 @@ fn engine_thread(
                                 .map_err(EngineError::from)
                                 .map(|_| {
                                     config.settings = next.clone();
-                                    state.write().unwrap_or_else(|e| e.into_inner()).settings =
-                                        next;
+                                    let mut guard = state.write().unwrap_or_else(|e| e.into_inner());
+                                    Arc::make_mut(&mut guard).settings = next;
                                 })
                         }
                     }
@@ -298,12 +308,7 @@ fn engine_thread(
                             service = None;
                             match Aria2Service::start(config.clone()) {
                                 Ok(s) => {
-                                    {
-                                        let mut guard =
-                                            state.write().unwrap_or_else(|e| e.into_inner());
-                                        guard.engine_error = None;
-                                        guard.engine_ready = true;
-                                    }
+                                    set_engine_status(&state, None);
                                     service = Some(s);
                                     push_notice(
                                         &notices,
@@ -313,10 +318,7 @@ fn engine_thread(
                                     Ok(())
                                 }
                                 Err(error) => {
-                                    let mut guard =
-                                        state.write().unwrap_or_else(|e| e.into_inner());
-                                    guard.engine_ready = false;
-                                    guard.engine_error = Some(error.to_string());
+                                    set_engine_status(&state, Some(error.to_string()));
                                     Err(error)
                                 }
                             }
@@ -506,15 +508,13 @@ fn engine_thread(
                 match s.refresh_snapshot() {
                     Ok(snapshot) => {
                         refresh_failures = 0;
-                        *state.write().unwrap_or_else(|e| e.into_inner()) = snapshot;
+                        *state.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(snapshot);
                     }
                     Err(error) => {
                         // Un fallo aislado no es motor caído: solo tras 2 seguidos.
                         refresh_failures += 1;
                         if refresh_failures >= 2 {
-                            let mut guard = state.write().unwrap_or_else(|e| e.into_inner());
-                            guard.engine_error = Some(error.to_string());
-                            guard.engine_ready = false;
+                            set_engine_status(&state, Some(error.to_string()));
                         }
                     }
                 }

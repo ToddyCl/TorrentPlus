@@ -31,6 +31,7 @@ pub fn run() -> eframe::Result {
         &paths::exe_dir(),
         &paths::app_data_dir(),
     );
+    crate::engine::firewall::allow_inbound(&bin_path, &paths::app_data_dir());
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1240.0, 750.0])
         .with_min_inner_size([940.0, 580.0])
@@ -202,11 +203,11 @@ impl TorrentApp {
         }
         let viewport = root.max_rect();
         #[allow(unused_mut)]
-        let mut snapshot = self.engine.snapshot();
+        let mut snapshot = self.engine.shared_snapshot();
 
         #[cfg(debug_assertions)]
         if self.verify_dir.is_some() {
-            self.prepare_verify_step(&ctx, &mut snapshot);
+            self.prepare_verify_step(&ctx, Arc::make_mut(&mut snapshot));
         }
 
         self.process_notices();
@@ -232,8 +233,7 @@ impl TorrentApp {
             .state
             .selected_id
             .as_deref()
-            .and_then(|id| snapshot.torrents.iter().find(|t| t.id == id))
-            .cloned();
+            .and_then(|id| snapshot.torrents.iter().find(|t| t.id == id));
 
         // Full-window palms sunset background + subtle contrast veil
         theme::paint_root_background(root.painter(), viewport, &self.textures, self.theme);
@@ -363,7 +363,7 @@ impl TorrentApp {
                                 &self.engine,
                                 &snapshot,
                                 &mut self.state,
-                                selected.as_ref(),
+                                selected,
                             );
                         },
                     );

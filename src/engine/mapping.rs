@@ -169,14 +169,14 @@ pub fn map_aria2_status(item: &RawAria2Item) -> TorrentStatus {
         TorrentStatus::Error
     } else if item.status == "paused" {
         TorrentStatus::Paused
+    } else if item.status == "waiting" {
+        TorrentStatus::Queued
     } else if item.status == "complete" {
         TorrentStatus::Completed
     } else if is_done_by_bytes && item.seeder == "true" {
         TorrentStatus::Seeding
     } else if total == 0 || first_file.starts_with("[METADATA]") {
         TorrentStatus::Metadata
-    } else if item.status == "waiting" {
-        TorrentStatus::Queued
     } else {
         TorrentStatus::Downloading
     }

@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, Margin, Rect, RichText, Sense, Stroke};
 
+use crate::config::MIN_CONCURRENT_DOWNLOADS;
 use crate::engine::{
     CreateTorrentOptions, DesktopStateSnapshot, EngineCommand, EngineHandle, SpeedtestPhase,
     TorrentStatus,
@@ -1428,7 +1429,11 @@ fn render_speed_view(
                     .color(theme.secondary()),
             );
             if ui
-                .add(egui::Slider::new(&mut state.max_concurrent, 1..=12))
+                .add(
+                    egui::DragValue::new(&mut state.max_concurrent)
+                        .range(MIN_CONCURRENT_DOWNLOADS..=i32::MAX)
+                        .speed(1.0),
+                )
                 .changed()
             {
                 state.settings_dirty = true;

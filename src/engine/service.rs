@@ -186,10 +186,6 @@ impl Aria2Service {
         item.availability_segments = vec![1.0; 180];
         item.peers.clear();
         self.completed.insert(stable_id, item);
-        let _ = self.save_completed();
-        let _: Result<Value, _> = self
-            .client
-            .call("aria2.removeDownloadResult", vec![json!(gid)]);
     }
 
     pub fn refresh_snapshot(&mut self) -> Result<DesktopStateSnapshot, EngineError> {
@@ -230,6 +226,7 @@ impl Aria2Service {
 
         let present_gids: BTreeSet<String> = raw_items.iter().map(|r| r.gid.clone()).collect();
         let mut mapped = Vec::new();
+        let mut completed_gids = Vec::new();
         let mut seen = BTreeSet::new();
         for raw in &raw_items {
             if !seen.insert(raw.gid.clone()) {
@@ -265,6 +262,7 @@ impl Aria2Service {
             if raw.status == "complete" {
                 let item = self.map_raw(raw, index);
                 self.finish_completed(item, &raw.gid);
+                completed_gids.push(&raw.gid);
             } else {
                 let raw_peers = if self.selected_gid.as_deref() == Some(raw.gid.as_str())
                     && raw.status == "active"
@@ -276,6 +274,15 @@ impl Aria2Service {
                     Vec::new()
                 };
                 mapped.push(self.map_raw_with_peers(raw, index, &raw_peers));
+            }
+        }
+        // Guardar el lote una sola vez antes de quitar los resultados de aria2.
+        if !completed_gids.is_empty() {
+            self.save_completed()?;
+            for gid in completed_gids {
+                let _ = self
+                    .client
+                    .call::<Value>("aria2.removeDownloadResult", vec![json!(gid)]);
             }
         }
         mapped.extend(self.completed.values().cloned());
@@ -990,9 +997,6 @@ fn save_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), EngineEr
     let text = serde_json::to_string_pretty(value)?;
     let temp = path.with_extension("tmp");
     fs::write(&temp, text)?;
-    if path.exists() {
-        fs::remove_file(path)?;
-    }
     fs::rename(temp, path)?;
     Ok(())
 }

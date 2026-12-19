@@ -1,3 +1,10 @@
+# Torrent+ 1.3.3
+
+- Las descargas simultáneas arrancan en 30 y ya no tienen tope: podés subir el valor en **Velocidad Máxima** y aplicarlo sin reiniciar. El límite real es tu PC y tu conexión.
+- La primera vez que se abre, Torrent+ pide permiso de administrador y habilita en el firewall de Windows las conexiones entrantes de aria2c, para descargar más rápido.
+- Los enlaces en espera que aún no tienen tamaño aparecen en la cola y se cuentan como pendientes.
+- La lista reutiliza los datos del motor al redibujarse y el historial se guarda en una sola operación cuando varias descargas terminan juntas.
+
 # Torrent+ 1.3.2
 
 - Al abrir, Torrent+ reutiliza aria2c si ya está disponible.

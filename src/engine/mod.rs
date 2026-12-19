@@ -1,6 +1,7 @@
 pub mod aria2;
 mod aria2_setup;
 pub mod create_torrent;
+pub mod firewall;
 pub mod handle;
 pub mod helpers;
 pub mod mapping;
